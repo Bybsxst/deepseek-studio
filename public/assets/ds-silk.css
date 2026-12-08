@@ -1,0 +1,181 @@
+/* 丝滑层（ds-silk.css）
+ *
+ * 只做两件事：让操作立刻有反馈，让每帧的绘制成本可控。不改配色和排版。
+ * 必须排在 ds-theme / ds-perf / ds-motion / ds-blur / ds-island 之后，
+ * 同特异性的规则才能压住前面几层。
+ *
+ * 三条关键取舍：
+ * 1) 聊天区不做平滑滚动。程序化 follow 用 scroll-behavior:smooth 时，
+ *    每来一个 chunk 都会重启一次滚动动画，越流越粘手。平滑只留给「回到底部」按钮，
+ *    由 JS 显式传 behavior:'smooth'。
+ * 2) 消息行 content-visibility:auto。两百条消息的会话只画视口内的行，
+ *    离屏行不参与布局和绘制；contain-intrinsic-size 记住实测高度，回滚不跳。
+ * 3) 悬停位移只给真悬停设备。触屏上 :hover 会粘住，点完不回落就是「卡住」。
+ */
+
+/* ---------------------------------------------------------------- 0. 令牌 */
+:root {
+  --silk-1: 120ms;
+  --silk-2: 180ms;
+  --silk-3: 260ms;
+  --silk-ease: cubic-bezier(.22, .61, .36, 1);
+  --silk-spring: cubic-bezier(.34, 1.36, .64, 1);
+}
+
+/* ---------------------------------------------------------- 1. 滚动容器 */
+/* 跟随输出时逐帧对齐；平滑会跟 bundle 的每 chunk 吸底打架 */
+html body .chat-scroll {
+  scroll-behavior: auto;
+  overscroll-behavior-y: contain;
+}
+/* 长会话切到短会话时，滚动条出现/消失会让正文横向抖一下，预留槽位解决 */
+@supports (scrollbar-gutter: stable) {
+  html body .chat-scroll { scrollbar-gutter: stable; }
+}
+html body .sidebar,
+html body .settings-panel,
+html body .reasoning-body {
+  overscroll-behavior: contain;
+}
+
+/* -------------------------------------------- 2. 长会话：离屏消息不绘制 */
+/* 只隔离「不在末尾十二条、也不含 HTML 预览」的消息：
+   - 末尾十二条是当前焦点，且吸底计算不该落在估值高度上；
+   - content-visibility 隐含 paint containment，会把 .dsp-html-preview.full
+     这个 position:fixed 的全屏预览裁在消息框里，所以带预览的消息一律不隔离。
+   :has() 不支持的浏览器会整条规则失效，等于不做隔离，不会出现半套行为。 */
+html body .messages .msg:not(:has(.dsp-html-preview)):not(:nth-last-child(-n+12)) {
+  content-visibility: auto;
+  /* 忘掉的高度按 400px 估，比按 320 估的视觉落差小 */
+  contain-intrinsic-size: auto 400px;
+}
+/* 被隔离的行在滚进视口时才变"相关"，入场动画会在这时候重播一遍。
+   老消息早就进场了，这里把动画按住，滚上去就是静止的正文。 */
+html body .messages .msg:nth-last-child(n+13) {
+  animation: none !important;
+}
+
+/* ------------------------------------------------------ 3. 切换会话过渡 */
+html body .messages.ds-swap {
+  animation: dsSilkSwap var(--silk-2) var(--silk-ease) both;
+}
+@keyframes dsSilkSwap {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ------------------------------------------------- 4. 悬停只在真鼠标上做 */
+@media (hover: hover) and (pointer: fine) {
+  html body .convo-item:hover { transform: translateX(3px); }
+  html body .icon-btn:hover,
+  html body .attach-btn:hover,
+  html body .copy-btn:hover,
+  html body .ds-work-chip:hover,
+  html body .glass-chip:hover { transform: translateY(-1px); }
+}
+/* 触屏：把粘住的悬停位移按回零，点完立刻回到静止态 */
+@media (hover: none) {
+  /* 移动端 :hover 会粘在刚点过的元素上，点完不回落就是「卡住」。
+     这里用 !important 压过 ds-theme.css 里 html:not([data-ds-theme="light"]) 那一层，
+     再把选中会话自己的底色补回来，避免把 active 态一起抹平。 */
+  html body .convo-item:hover,
+  html body .icon-btn:hover,
+  html body .attach-btn:hover,
+  html body .copy-btn:hover,
+  html body .ds-work-chip:hover,
+  html body .glass-chip:hover,
+  html body .ds-kbd-row:hover,
+  html body .settings-row:hover,
+  html body .ds-mod-row:hover {
+    transform: none !important;
+  }
+  html body .convo-item:hover { background: transparent !important; }
+  html body .settings-row:hover,
+  html body .ds-mod-row:hover { background: transparent !important; }
+  html:not([data-ds-theme="light"]) body .convo-item.active:hover {
+    background: linear-gradient(100deg, rgba(123, 140, 255, .16), rgba(123, 140, 255, .04) 72%) !important;
+  }
+  html[data-ds-theme="light"] body .convo-item.active:hover {
+    background: rgba(79, 97, 232, .1) !important;
+  }
+}
+
+/* ----------------------------------------------- 5. 触摸与点击反馈基线 */
+html body {
+  -webkit-tap-highlight-color: transparent;
+}
+html body button,
+html body a,
+html body [role="button"],
+html body .convo-item,
+html body .settings-row,
+html body .ds-mod-row {
+  touch-action: manipulation;
+}
+html body ::selection {
+  background: rgba(90, 167, 255, .28);
+}
+
+/* ------------------------------------------------- 6. 焦点环统一（键盘） */
+html body :focus-visible {
+  outline: 2px solid rgba(90, 167, 255, .72);
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------- 7. 回到底部按钮：常驻显隐 */
+/* 原来 display:none 直接切换，出现是一下弹出来的；改成 opacity+transform */
+html body #ds-scroll-bottom {
+  display: inline-flex;
+  opacity: 0;
+  visibility: hidden;              /* 淡出结束后再移出 Tab 顺序与绘制 */
+  pointer-events: none;
+  transform: translate3d(0, 8px, 0) scale(.92);
+  transition: opacity var(--silk-1) ease,
+              transform var(--silk-2) var(--silk-spring),
+              visibility 0s linear var(--silk-2);
+  animation: none;
+}
+html body #ds-scroll-bottom.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: opacity var(--silk-1) ease,
+              transform var(--silk-2) var(--silk-spring),
+              visibility 0s linear 0s;
+  animation: none;
+}
+
+/* ------------------------------------------- 8. 滚动中停掉背景的持续动画 */
+/* 背景光斑旋转会逼着侧栏和输入框的 backdrop-filter 每帧重新采样，
+   滚动时把这层动画暂停，模糊结果就能被缓存住。96 秒一圈，停了也看不出来。 */
+html.ds-scrolling .backdrop-fx::after,
+html.ds-scrolling .backdrop-fx .blob,
+html.ds-streaming .backdrop-fx .blob {
+  animation-play-state: paused !important;
+}
+
+/* ---------------------------------------------------- 9. 低帧率自动降级 */
+/* 由 ds-silk.js 在流式输出期间测帧率，连续三次低于 40fps 才挂上来，
+   并且记在 localStorage 里下次直接生效。?silk=off 可以撤销。 */
+html.ds-silk-lite .sidebar,
+html.ds-silk-lite .composer,
+html.ds-silk-lite .composer-inner,
+html.ds-silk-lite .glass-panel,
+html.ds-silk-lite .glass-chip,
+html.ds-silk-lite .glass-orb,
+html.ds-silk-lite .assistant-content,
+html.ds-silk-lite #ds-stats {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.ds-silk-lite .backdrop-fx::after { animation: none !important; }
+html.ds-silk-lite .messages .msg { animation: none !important; }
+html.ds-silk-lite .settings-panel,
+html.ds-silk-lite .sidebar { animation-duration: 1ms !important; }
+
+/* --------------------------------------------------- 10. 尊重减弱动效设置 */
+@media (prefers-reduced-motion: reduce) {
+  html body .messages.ds-swap { animation: none !important; }
+  html body #ds-scroll-bottom { transition: none !important; }
+}

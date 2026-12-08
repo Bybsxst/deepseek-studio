@@ -1,0 +1,126 @@
+/* 全站入场模糊（ds-blur.css）
+ *
+ * 定位：把「动态模糊」从主题切换扩展到每一个会出现的界面层。
+ * 遮罩、卡片、设置面板、侧栏、提问卡、提示条、新消息，出现时都从模糊收敛到清晰。
+ *
+ * 两条硬约束，写在最前面，改这个文件时别破坏：
+ * 1) 动画只碰 opacity 和 filter，绝不写 transform。
+ *    transform 会覆盖元素自身的定位（例如 fixed + translateX(-50%) 居中），
+ *    动画一结束又回到原值，表现为弹窗先跳位再弹回。位移交给 ds-motion.css。
+ * 2) animation-fill-mode 用 backwards，不用 both。
+ *    结束后属性回到元素原值，不残留 filter 合成层，也不强制 opacity:1
+ *    去覆盖那些靠 opacity 控制显隐的浮层。
+ *
+ * 性能模式（html.ds-perf）：ds-perf.css 把 animation-duration 一律压到 1ms，
+ * 这里用更高的特异性重新给回一个轻量版（170ms / blur 4px），
+ * 所以性能模式是「轻度模糊」而不是「没有模糊」。
+ */
+
+:root {
+  --dsblur-ease: cubic-bezier(.22, .61, .36, 1);
+}
+
+/* ---------------------------------------------------------------- 关键帧 */
+
+/* 遮罩：大面积、低透明度底色，半径不能大，否则整屏糊成一块 */
+@keyframes dsblur-veil {
+  from { opacity: 0; filter: blur(10px); }
+  to   { opacity: 1; filter: none; }
+}
+/* 面板卡：主角，半径最大 */
+@keyframes dsblur-panel {
+  from { opacity: 0; filter: blur(14px); }
+  to   { opacity: 1; filter: none; }
+}
+/* 小提示、芯片 */
+@keyframes dsblur-tip {
+  from { opacity: 0; filter: blur(7px); }
+  to   { opacity: 1; filter: none; }
+}
+/* 只做透明度。性能模式下消息用它，两百条消息同时做 filter 太贵 */
+@keyframes dsblur-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+/* 轻量版，性能模式专用 */
+@keyframes dsblur-light {
+  from { opacity: 0; filter: blur(4px); }
+  to   { opacity: 1; filter: none; }
+}
+
+/* ---------------------------------------------------- 1. 全屏遮罩与灯箱 */
+html body :is(.ds-apk-mask, .ds-kbd-mask, .ds-lightbox, .ds-mods-mask, .ds-face-modal) {
+  animation: dsblur-veil 360ms var(--dsblur-ease) backwards;
+}
+
+/* ---------------------------------------------------- 2. 面板与卡片 */
+html body :is(.ds-apk-card, .ds-kbd-card, .ds-face-shell, #ds-mods,
+              #ds-ask-card, .ds-image-card,
+              .ds-dialog, .gate-card, .cmd-card) {
+  animation: dsblur-panel 420ms var(--dsblur-ease) backwards;
+}
+
+/* 参数设置面板：宽度小、内容密，420ms 显得拖 */
+html body .settings-panel {
+  animation: dsblur-panel 340ms var(--dsblur-ease) backwards;
+}
+
+/* 侧栏：常驻元素，只在挂载时播一次；半径小一点免得整列文字糊 */
+html body .sidebar {
+  animation: dsblur-panel 320ms var(--dsblur-ease) backwards;
+}
+
+/* ---------------------------------------------------- 3. 提示条与芯片 */
+html body :is(.notice-chip, #ds-compact-toast, .drawer-toast, .ds-ask-err) {
+  animation: dsblur-tip 280ms var(--dsblur-ease) backwards;
+}
+
+/* ---------------------------------------------------- 4. 消息
+ * 消息的模糊入场写在 index.html 内联的 @keyframes dsMsgIn 里
+ * （.messages .msg 原本就有淡入上移，这里只把 filter 加进去，不另起一套覆盖）。
+ * 本文件只负责两件事：性能模式下把 ds-perf.css 压成 1ms 的那条重新给回轻量版，
+ * 以及减弱动效时关掉。
+ */
+
+/* ---------------------------------------------------- 5. 性能模式：轻量版
+ * 每一条都要单独写，因为要压过 ds-perf.css 里
+ * `html.ds-perf * { animation-duration: 1ms !important }`。
+ * 面板类给 4px 的轻糊（170ms），消息只给透明度（140ms）：
+ * 会话里可能有两百条消息，性能模式下不该让它们全部做 filter。
+ */
+html.ds-perf body :is(.ds-apk-mask, .ds-kbd-mask, .ds-lightbox, .ds-mods-mask, .ds-face-modal),
+html.ds-perf body :is(.ds-apk-card, .ds-kbd-card, .ds-face-shell, #ds-mods,
+                      #ds-ask-card, .ds-image-card,
+                      .ds-dialog, .gate-card, .cmd-card),
+html.ds-perf body .settings-panel,
+html.ds-perf body .sidebar,
+html.ds-perf body :is(.notice-chip, #ds-compact-toast, .drawer-toast, .ds-ask-err) {
+  animation-name: dsblur-light !important;
+  animation-duration: 170ms !important;
+  animation-timing-function: linear !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: backwards !important;
+}
+
+html.ds-perf body .messages .msg {
+  animation-name: dsblur-fade !important;
+  animation-duration: 140ms !important;
+  animation-timing-function: linear !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: backwards !important;
+}
+
+/* ---------------------------------------------------- 6. 系统减弱动效 */
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.ds-apk-mask, .ds-kbd-mask, .ds-lightbox, .ds-mods-mask, .ds-face-modal),
+  html body :is(.ds-apk-card, .ds-kbd-card, .ds-face-shell, #ds-mods,
+                #ds-ask-card, .ds-image-card,
+                .ds-dialog, .gate-card, .cmd-card),
+  html body .settings-panel,
+  html body .sidebar,
+  html body :is(.notice-chip, #ds-compact-toast, .drawer-toast, .ds-ask-err),
+  html body .messages .msg {
+    animation: none !important;
+    filter: none !important;
+  }
+}

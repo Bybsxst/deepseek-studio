@@ -1,0 +1,15 @@
+{
+  "name": "deepseek-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DeepSeek Studio — 支持模型选择、思考强度调节与流式输出的在线对话应用（零依赖 Node 后端）",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  }
+}

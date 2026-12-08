@@ -1,0 +1,156 @@
+/* 性能模式（html.ds-perf）
+ *
+ * 目标：低端机 / 远程桌面 / 集显机器上把每秒重绘量压下来。
+ * 做法是三条：停掉持续动画、去掉 backdrop-filter 与大面积阴影这类合成层、
+ * 把过渡动画时长压到 1ms（保留最终态，只是不再播）。
+ * 代价是液态玻璃观感变平、消息不再有入场动画。
+ *
+ * 开关写在 localStorage: ds-perf-mode = '1'，设置面板里也有按钮。
+ */
+
+/* ---- 1. 装饰层：直接不画（片头不在其列，见 index.html 的 __dsBootLight） ---- */
+html.ds-perf .backdrop-fx::after,
+html.ds-perf .backdrop-fx .blob,
+html.ds-perf .ds-lg-glow,
+html.ds-perf .ds-lg-rim { display: none !important; }
+
+/* ---- 2. 全局：动画与过渡不再播，模糊合成层取消 ---- */
+html.ds-perf *,
+html.ds-perf *::before,
+html.ds-perf *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0s !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  will-change: auto !important;
+}
+
+/* 主题切换的 0.3s 渐变在 ds-theme.css 里带 !important，这里要更高一层压住 */
+html.ds-perf.ds-theming,
+html.ds-perf.ds-theming * { transition: none !important; }
+
+/* 加载指示器要留着转，否则不知道还在等 */
+html.ds-perf .spin,
+html.ds-perf .spin-slow,
+html.ds-perf .ds-mic-btn.on {
+  animation-duration: 900ms !important;
+  animation-iteration-count: infinite !important;
+}
+
+/* ---- 3. 大面积阴影与模糊：低端机上最费像素填充的部分 ---- */
+html.ds-perf .glass-panel,
+html.ds-perf .composer,
+html.ds-perf .settings-panel,
+html.ds-perf .msg,
+html.ds-perf .assistant-content,
+html.ds-perf #ds-stats,
+html.ds-perf #ds-ask-card,
+html.ds-perf .dsp-html-preview.full { box-shadow: none !important; }
+
+/* ---- 4. 滚动与视图过渡 ----
+ * 主题切换的圆擦除 + 模糊由 index.html 用 WAAPI 打在
+ * ::view-transition-old/new(root) 上。这里不写 animation: none !important，
+ * 否则会连 WAAPI 一起否决（!important 的声明优先级高于脚本动画），
+ * 性能模式下那层轻糊就没了。轻量程度由脚本里的时长和模糊半径控制。
+ */
+html.ds-perf,
+html.ds-perf * { scroll-behavior: auto !important; }
+
+/* ---- 5. 渲染隔离：正文重排不外溢到消息容器（沿用 ds-smooth 的做法） ---- */
+html.ds-perf .markdown { contain: layout style; }
+
+/* ---- 设置面板里的开关（不依赖是否开启，常驻样式） ---- */
+.settings-row .ds-perf-switch { margin-left: auto; }
+.settings-row .ds-perf-switch.on {
+  color: #8fc2ff; border-color: rgba(125, 180, 255, .55); background: rgba(90, 167, 255, .14);
+}
+#ds-perf-state.ds-perf-on { color: #8fc2ff; }
+
+/* ---- 设置面板滚动（常驻，与性能模式无关） ----
+ * .main 是 flex column 且没有 overflow，外层 .app 是 height:100vh + overflow:hidden，
+ * 而 .settings-panel 是 flex-shrink:0。面板内容一旦超过剩余高度就会被裁掉，且整页不能滚，
+ * 表现就是「参数设置无法下滑」。给面板自己一个高度上限和内部滚动。
+ */
+.settings-panel {
+  max-height: 50vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.settings-panel::-webkit-scrollbar { width: 8px; }
+.settings-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .16); border-radius: 4px;
+}
+.settings-panel::-webkit-scrollbar-track { background: transparent; }
+
+/* ---- 参数设置面板右上角的关闭键（常驻，不依赖性能模式） ---- */
+.settings-panel { position: relative; }
+/* 零高度 sticky 横条：面板滚动时叉号常驻右上角，不跟内容一起滚走 */
+.ds-panel-close-bar {
+  position: sticky;
+  top: 6px;
+  height: 0;
+  margin-top: -38px;
+  display: flex;
+  justify-content: flex-end;
+  z-index: 3;
+  pointer-events: none;
+}
+.ds-panel-close {
+  position: relative;
+  top: 0;
+  right: 0;
+  margin: 0 -6px 0 0;
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 50%;
+  background: rgba(10, 10, 12, .94);
+  color: var(--ink-dim, #9aa3b2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease, transform .12s ease;
+}
+.ds-panel-close:hover { background: rgba(255, 255, 255, .14); color: var(--ink, #e9edf5); }
+.ds-panel-close:active { transform: scale(.9); }
+.ds-panel-close:focus-visible { outline: 2px solid var(--accent, #2ee6c8); outline-offset: 2px; }
+html[data-ds-theme="light"] .ds-panel-close { border-color: rgba(0, 0, 0, .14); background: rgba(0, 0, 0, .05); color: #5b636f; }
+html[data-ds-theme="light"] .ds-panel-close:hover { background: rgba(0, 0, 0, .1); color: #17191d; }
+html.ds-perf .ds-panel-close { transition: none; }
+
+/* 面板顶部给关闭键留净空（由 ensurePanelClose 在面板上加 ds-has-close 类） */
+.settings-panel.ds-has-close { padding-top: 46px; }
+html[data-ds-theme="light"] .settings-panel.ds-has-close .ds-panel-close { background: rgba(250, 250, 252, .95); }
+
+/* ---- 关闭键改为挂在 body 上（v2）：不再插进 .settings-panel，避开 React 协调 ----
+   上面 .ds-panel-close-bar 那套 sticky/height:0 是"插在面板内部"时的做法，
+   现在节点在 body 下，靠 JS 用 getBoundingClientRect 定位到面板右上角。 */
+body > .ds-panel-close-bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  display: none;
+  justify-content: flex-end;
+  pointer-events: none;
+  z-index: 95;
+}
+body > .ds-panel-close-bar > .ds-panel-close {
+  pointer-events: auto;
+  width: 26px;
+  height: 26px;
+  font-size: 17px;
+}
+/* 叉号已经不在面板里了，取消为它预留的顶部净空 */
+.settings-panel.ds-has-close { padding-top: 14px; }

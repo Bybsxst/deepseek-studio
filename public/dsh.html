@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSH 插件兼容层</title>
+<style>
+  :root{--bg:#0b0f14;--card:#141a22;--line:#233040;--fg:#e8eef7;--dim:#8fa3bb;--ok:#4ade80;--warn:#f5c451;--bad:#f87171;--acc:#7cc4ff;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif}
+  .wrap{max-width:940px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  input{flex:1 1 260px;min-width:200px;background:#0d1319;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:10px 12px;font:inherit}
+  button{background:#1b2836;border:1px solid #2c3d51;color:var(--fg);border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+  button:hover{border-color:#3d5670}
+  button.primary{background:#17324b;border-color:#2b567d;color:#cfe7ff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .item{border-top:1px solid var(--line);padding:14px 0}
+  .item:first-child{border-top:0;padding-top:0}
+  .name{font-weight:600}
+  .meta{color:var(--dim);font-size:12.5px;margin-top:2px}
+  .tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;margin-right:6px;border:1px solid}
+  .t-ok{color:var(--ok);border-color:#26543a}
+  .t-warn{color:var(--warn);border-color:#5a4a1d}
+  .t-bad{color:var(--bad);border-color:#5c2a2a}
+  .note{color:var(--dim);font-size:12.5px;margin-top:6px;line-height:1.7}
+  .msg{margin-top:10px;font-size:13px}
+  .empty{color:var(--dim);padding:8px 0}
+  .mrow{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:11px 0;font-size:13.5px}
+  .mrow:first-child{border-top:0}
+  .mrow .who{flex:1;min-width:0}
+  .mrow .who b{font-weight:600;color:#cfe0f7;overflow-wrap:anywhere;word-break:break-all}
+  .mrow .who .d{color:var(--dim);font-size:12.5px;margin-top:3px;line-height:1.6}
+  .mrow button{flex:0 0 auto;padding:6px 11px;font-size:13px}
+  a.link{color:var(--acc);text-decoration:none}
+  .item{cursor:pointer;border-radius:9px;transition:background .15s,border-color .15s;padding-left:10px;padding-right:10px;margin-left:-10px;margin-right:-10px}
+  .item:hover{background:#17212c}
+  .item:focus-visible{outline:1px solid #3d5670;outline-offset:2px}
+  .item .chev{float:right;color:#5f7188;font-size:13px;margin-left:8px}
+  .drawer-mask{position:fixed;inset:0;background:rgba(2,5,9,.62);z-index:2147483000;opacity:0;pointer-events:none;transition:opacity .18s}
+  .drawer-mask.show{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;bottom:0;z-index:2147483001;width:min(440px,100vw);background:#0c131a;border-left:1px solid #233040;box-shadow:-20px 0 50px rgba(0,0,0,.5);transform:translateX(102%);transition:transform .22s ease;display:flex;flex-direction:column}
+  .drawer.show{transform:translateX(0)}
+  .drawer-head{display:flex;gap:10px;align-items:flex-start;padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+  .drawer-head .t{flex:1;min-width:0}
+  .drawer-head .t b{display:block;font-size:16px;overflow-wrap:anywhere}
+  .drawer-head .t span{display:block;color:var(--dim);font-size:12.5px;margin-top:3px;overflow-wrap:anywhere}
+  .drawer-close{flex:0 0 auto;background:transparent;border:0;color:#9fb3c9;font-size:22px;line-height:1;padding:2px 6px;cursor:pointer;min-height:32px}
+  .drawer-body{padding:16px 18px 24px;overflow:auto;flex:1}
+  .drawer-sec{margin-bottom:20px}
+  .drawer-sec h3{font-size:13px;color:#9fb3c9;font-weight:600;margin:0 0 10px;letter-spacing:.02em}
+  .set-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid rgba(35,48,64,.6)}
+  .set-row:last-child{border-bottom:0}
+  .set-row .lab{min-width:0;flex:1}
+  .set-row .lab b{display:block;font-weight:500;font-size:13.5px}
+  .set-row .lab span{display:block;color:var(--dim);font-size:12px;line-height:1.55;margin-top:2px}
+  .set-row select,.set-row input[type=text]{background:#0d1319;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:7px 9px;font:inherit;font-size:13px;max-width:100%;flex:0 1 auto}
+  .set-row input[type=text]{width:170px;max-width:100%}
+  .switch{position:relative;display:inline-block;width:44px;height:24px;flex:0 0 auto}
+  .switch input{position:absolute;opacity:0;width:0;height:0}
+  .switch .sl{position:absolute;inset:0;background:#22303f;border-radius:999px;cursor:pointer;transition:background .16s}
+  .switch .sl:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#8ea3b9;border-radius:50%;transition:transform .16s,background .16s}
+  .switch input:checked + .sl{background:#2456a0}
+  .switch input:checked + .sl:before{transform:translateX(20px);background:#dcecff}
+  .drawer-note{font-size:12.5px;color:var(--dim);line-height:1.7;margin:4px 0 0}
+  .drawer-actions{display:flex;gap:8px;flex-wrap:wrap;padding-top:4px}
+  .drawer-actions button,.drawer-actions a.btn{flex:0 0 auto}
+  .drawer-actions a.btn{display:inline-flex;align-items:center;justify-content:center;background:#1b2836;border:1px solid #2c3d51;color:var(--fg);border-radius:8px;padding:9px 14px;font:inherit;text-decoration:none;min-height:38px}
+  .plugin-frame{width:100%;height:440px;border:1px solid #233040;border-radius:10px;background:#0b0f14;margin-top:4px}
+  .fm-badge{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;border:1px solid}
+  .fm-badge.on{color:var(--ok);border-color:#26543a}
+  .fm-badge.off{color:var(--bad);border-color:#5c2a2a}
+  .fm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+  .fm-cell{background:#0d1319;border:1px solid #1e2b3a;border-radius:8px;padding:9px 10px;min-width:0}
+  .fm-cell b{display:block;font-size:12px;color:#9fb3c9;font-weight:500}
+  .fm-cell span{display:block;font-size:12.5px;margin-top:3px;overflow-wrap:anywhere}
+  .fm-stats{white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;background:#0a1016;border:1px solid #1e2b3a;border-radius:8px;padding:9px 10px;font:12px/1.6 ui-monospace,Menlo,monospace;color:#b9cbe0;margin:8px 0 0}
+  .fm-recall{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .fm-recall input{flex:1 1 180px;width:auto;max-width:100%;min-width:0}
+  .fm-recall-out{white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto;color:#bed2e7;font-size:12.5px;margin-top:8px}
+  .drawer-toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:2147483002;background:#16202b;color:#dbe9f7;border:1px solid #2c3d51;border-radius:9px;padding:9px 14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+  .drawer-toast.show{opacity:1}
+  @media (max-width:560px){
+    .drawer{width:100vw;border-left:0}
+    .set-row select,.set-row input[type=text]{max-width:48vw;width:48vw}
+    .wrap{padding:20px 14px 48px}
+    h1{font-size:20px}
+    .card{padding:13px 12px}
+    .mrow{flex-wrap:wrap;gap:8px}
+    .mrow .who{flex:1 1 100%}
+    .mrow button{min-height:40px;margin-left:auto}
+    .mrow button + button{margin-left:8px}
+    input{flex:1 1 100%;min-width:0;font-size:16px}
+    .row > button{min-height:42px}
+    .row > button:last-child{margin-left:auto}
+    button{min-height:40px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .drawer{transition:none}
+    .drawer-mask{transition:none}
+  }
+</style>
+<style id="ds-theme-align">
+  :root{--bg:#080a0f;--card:#11151d;--line:#1f2530;--fg:#e9edf6;--dim:#a9b4c6;--ok:#4ade80;--warn:#f0b26b;--bad:#f87171;--acc:#7b8cff}
+
+  /* 主题层 v5 对齐：与主站同一套色板 / 焦点态 / 滚动条（仅视觉） */
+  html{color-scheme:dark}
+  *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:6px;border:2px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26);background-clip:content-box}
+  ::-webkit-scrollbar-track{background:transparent}
+  :focus-visible{outline:2px solid rgba(123,140,255,.7);outline-offset:2px}
+  body{background:radial-gradient(1000px 520px at 10% -12%, rgba(123,140,255,.10), transparent 60%),radial-gradient(820px 460px at 100% -8%, rgba(53,208,192,.05), transparent 58%),var(--bg)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DSH 插件兼容层</h1>
+  <div class="sub">
+    按 DeepSeek Harness 的 Cordis 契约安装第三方插件。本站实现 <code>ctx.on / emit / inject / effect / webServer.register</code>，
+    宿主半部支持「index 注入」「HTTP 路由」，内核侧提供 tools / systemPrompt / llm 请求瀑布 / sessions 只读；多智能体编排类插件标为部分。
+    · <a class="link" href="/dsh-ui.html">看看插件贡献的设置卡与插槽界面</a>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input id="repo" placeholder="GitHub 仓库，如 yannicksong0106/dsh-550c-boot" autocomplete="off">
+      <button class="primary" id="install">安装</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="align-items:baseline">
+      <div style="flex:1;min-width:220px">
+        <div class="name">索引源</div>
+        <div class="meta">插件市场就是若干份 format 1 的 JSON 索引；换源、加源都在这里</div>
+      </div>
+      <button id="src-probe">检测全部</button>
+    </div>
+    <div id="sources" style="margin-top:12px"><div class="empty">加载中…</div></div>
+    <div class="row" style="margin-top:12px">
+      <input id="src-url" placeholder="新增索引源，如 https://cdn.dsh.so/market/index.json" autocomplete="off">
+      <button class="primary" id="src-add">添加</button>
+    </div>
+    <div class="msg" id="src-msg"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input id="q" placeholder="搜索插件市场（默认源 dshopen.org，1200+ 个）" autocomplete="off">
+      <select id="src-select" style="flex:0 0 auto;background:#0d1319;border:1px solid #233040;color:#e8eef7;border-radius:8px;padding:9px 10px;font:inherit">
+        <option value="">全部源</option>
+      </select>
+      <button class="primary" id="search">搜索</button>
+    </div>
+    <div class="msg" id="mkt-msg"></div>
+    <div id="market"><div class="empty">输入关键词，或直接点搜索看热门条目</div></div>
+  </div>
+
+  <div class="card" id="list"><div class="empty">加载中…</div></div>
+</div>
+
+<div class="drawer-mask" id="drawer-mask"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div class="t"><b id="drawer-name"></b><span id="drawer-sub"></span></div>
+    <button class="drawer-close" type="button" id="drawer-close" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+<div class="drawer-toast" id="drawer-toast"></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  function say(text, kind) {
+    var el = $('msg');
+    el.textContent = text || '';
+    el.style.color = kind === 'bad' ? '#f87171' : kind === 'ok' ? '#4ade80' : '#8fa3bb';
+  }
+
+  function api(path, body) {
+    return fetch(path, {
+      method: body ? 'POST' : 'GET',
+      credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    }).catch(function (e) {
+      // fetch 在网络层失败（断网/DNS/服务不可达）会 reject TypeError，
+      // 统一转成可读中文；HTTP 层与业务错误保持原样
+      if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e && e.message || '')) {
+        throw new Error('网络连接失败，请检查网络后重试');
+      }
+      throw e;
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+
+  function verdictTag(v) {
+    if (v === 'runnable') return '<span class="tag t-ok">可运行</span>';
+    if (v === 'partial') return '<span class="tag t-warn">部分</span>';
+    return '<span class="tag t-bad">不支持</span>';
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function render(list) {
+    LIST_CACHE = list;
+    var box = $('list');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">还没有装插件。上面的输入框填 GitHub 仓库地址即可。</div>';
+      return;
+    }
+    box.innerHTML = list.map(function (p) {
+      var runtime = '未装载';
+      if (p.runtime) {
+        if (p.runtime.status !== 'ready') runtime = '装载失败：' + (p.runtime.error || p.runtime.status);
+        else {
+          var parts = [];
+          if (p.runtime.rows) parts.push('已注入 ' + p.runtime.rows + ' 行');
+          if (p.runtime.tools && p.runtime.tools.length) parts.push(p.runtime.tools.length + ' 个工具：' + p.runtime.tools.join(' / '));
+          runtime = '已装载' + (parts.length ? ' · ' + parts.join(' · ') : '');
+        }
+      }
+      return '<div class="item" data-settings="' + esc(p.name) + '" role="button" tabindex="0" aria-label="设置 ' + esc(p.name) + '">'
+        + '<div class="name">' + esc(p.name) + '<span class="chev">›</span> <span class="meta">v' + esc(p.version) + ' · ' + esc(p.license) + ' · ' + esc(p.sizeMB) + 'MB</span></div>'
+        + '<div class="meta">' + esc(p.repo) + ' · 运行态：' + esc(runtime) + '</div>'
+        + '<div class="note">' + verdictTag(p.verdict) + esc((p.notes || []).join('；')) + '</div>'
+        + '<div class="row" style="margin-top:10px">'
+        + '<button data-act="settings" data-name="' + esc(p.name) + '">设置</button>'
+        + '<button data-act="toggle" data-name="' + esc(p.name) + '" data-on="' + (!p.enabled) + '">' + (p.enabled ? '停用' : '启用') + '</button>'
+        + '<button data-act="preview" data-name="' + esc(p.name) + '">预览</button>'
+        + '<button data-act="remove" data-name="' + esc(p.name) + '">卸载</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  function refresh() {
+    return api('/api/dsh/list').then(function (d) {
+      installedNames = (d.plugins || []).map(function (p) { return p.name; });
+      render(d.plugins || []);
+    }).catch(function (e) {
+      if (/需要登录/.test(e.message)) {
+        $('list').innerHTML = '<div class="empty">这个页面需要登录后才能管理插件。'
+          + '<a class="link" href="./" target="_blank" rel="noopener">先去首页输入访问密码</a>，然后回到本页刷新。</div>';
+        return;
+      }
+      $('list').innerHTML = '<div class="empty" style="color:#f87171">' + esc(e.message) + '</div>';
+    });
+  }
+
+  var installedNames = [];
+  var LIST_CACHE = [];
+
+  function renderMarket(data) {
+    var box = $('market');
+    var items = data.items || [];
+    if (!items.length) {
+      // 索引源报错文本来自第三方源，必须转义，防存储型 XSS
+      box.innerHTML = '<div class="empty">没有匹配的插件'
+        + (data.errors && data.errors.length ? '（有索引源报错：' + esc(data.errors[0].error) + '）' : '')
+        + '</div>';
+      return;
+    }
+    box.innerHTML = items.map(function (it, idx) {
+      var isInstalled = installedNames.indexOf(it.name) !== -1;
+      return '<div class="mrow">'
+        + '<div class="who"><b>' + esc(it.name) + '</b> <span class="meta">v' + esc(it.version) + (it.prerelease ? ' 预发布' : '') + ' · ' + esc(it.author || '匿名') + '</span>'
+        + '<div class="d">' + (it.title !== it.name ? esc(it.title) + ' · ' : '') + esc(it.description) + '</div></div>'
+        + (isInstalled
+            ? '<button disabled>已安装</button>'
+            : '<button data-install="' + idx + '">安装</button>')
+        + '</div>';
+    }).join('');
+    box.dataset.payload = JSON.stringify(items);
+  }
+
+  var SOURCE_CACHE = { rows: [] };
+
+  function fmtTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function renderSources(rows) {
+    SOURCE_CACHE.rows = rows || [];
+    var box = $('sources');
+    if (!rows || !rows.length) {
+      box.innerHTML = '<div class="empty">还没有索引源。</div>';
+      return;
+    }
+    box.innerHTML = rows.map(function (r) {
+      var u = esc(r.url);
+      var state = r.items == null
+        ? '<span class="tag">未检测</span>'
+        : '<span class="tag t-ok">' + r.items + ' 条</span>';
+      var when = r.at ? '<span class="meta">缓存于 ' + fmtTime(r.at) + '</span>' : '';
+      return '<div class="mrow">'
+        + '<div class="who"><b style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">' + u + '</b>'
+        + '<div class="d">' + state + (r.isDefault ? '<span class="tag t-warn">默认</span>' : '') + ' ' + when + '</div></div>'
+        + '<button data-src-probe="' + u + '">检测</button>'
+        + '<button data-src-del="' + u + '">删除</button>'
+        + '</div>';
+    }).join('');
+
+    var sel = $('src-select');
+    var keep = sel.value;
+    sel.innerHTML = '<option value="">全部源</option>' + rows.map(function (r) {
+      return '<option value="' + esc(r.url) + '">' + esc(String(r.url).replace(/^https?:\/\//, '')) + '</option>';
+    }).join('');
+    if (keep) sel.value = keep;
+  }
+
+  function refreshSources() {
+    return api('/api/dsh/sources').then(function (d) {
+      renderSources(d.sources || []);
+    }).catch(function (e) {
+      $('sources').innerHTML = '<div class="empty" style="color:#f87171">' + esc(e.message) + '</div>';
+    });
+  }
+
+  function srcSay(text, kind) {
+    var el = $('src-msg');
+    el.textContent = text || '';
+    el.style.color = kind === 'bad' ? '#f87171' : kind === 'ok' ? '#4ade80' : '#8fa3bb';
+  }
+
+  function searchMarket() {
+    var btn = $('search');
+    if (btn.disabled) return; // 请求在途时按 Enter 也不重复发
+    var q = $('q').value.trim();
+    btn.disabled = true;
+    $('mkt-msg').textContent = '正在取索引…';
+    var src = $('src-select').value;
+    api('/api/dsh/market?limit=40'
+      + (q ? '&q=' + encodeURIComponent(q) : '')
+      + (src ? '&source=' + encodeURIComponent(src) : '')).then(function (d) {
+      renderMarket(d);
+      var errs = (d.errors || []).map(function (e) { return e.source + '：' + e.error; });
+      $('mkt-msg').textContent = '共 ' + d.total + ' 条可安装条目' + (errs.length ? '（' + errs.join('；') + '）' : '');
+    }).catch(function (e) {
+      $('mkt-msg').textContent = '取索引失败：' + e.message;
+    }).then(function () { btn.disabled = false; });
+  }
+
+  $('src-add').addEventListener('click', function () {
+    var url = $('src-url').value.trim();
+    if (!url) { srcSay('先填一个索引源地址', 'bad'); return; }
+    var btn = this;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    srcSay('正在校验…');
+    api('/api/dsh/sources', { url }).then(function (d) {
+      $('src-url').value = '';
+      srcSay(d.added ? '已添加，正在后台拉取索引；点「检测」可看条数与耗时' : '这个源已经在列表里了', 'ok');
+      refreshSources();
+    }).catch(function (e) { srcSay(e.message, 'bad'); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  $('src-url').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('src-add').click();
+  });
+
+  $('src-probe').addEventListener('click', function () {
+    var btn = this;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    srcSay('正在拉取全部索引（首次可能要几秒）…');
+    api('/api/dsh/sources/probe', {}).then(function (d) {
+      var parts = d.results.map(function (r) {
+        return r.ok
+          ? r.url.replace(/^https?:\/\//, '') + ' ✓ ' + r.items + ' 条 / ' + r.ms + 'ms'
+          : r.url.replace(/^https?:\/\//, '') + ' ✗ ' + r.error;
+      });
+      srcSay(parts.join('；'), d.ok ? 'ok' : 'bad');
+      renderSources(d.sources || []);
+    }).catch(function (e) { srcSay(e.message, 'bad'); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  $('sources').addEventListener('click', function (e) {
+    var probe = e.target.closest('button[data-src-probe]');
+    if (probe) {
+      if (probe.disabled) return;
+      probe.disabled = true; // 检测成功会整块重绘；失败走 then 恢复
+      var url = probe.dataset.srcProbe;
+      srcSay('正在检测 ' + url + ' …');
+      api('/api/dsh/sources/probe', { url }).then(function (d) {
+        var r = d.results[0];
+        srcSay(r.ok ? url + ' ✓ ' + r.items + ' 条 / ' + r.ms + 'ms' : url + ' ✗ ' + r.error, r.ok ? 'ok' : 'bad');
+        renderSources(d.sources || []);
+      }).catch(function (err) { srcSay(err.message, 'bad'); })
+        .then(function () { probe.disabled = false; });
+      return;
+    }
+    var del = e.target.closest('button[data-src-del]');
+    if (del) {
+      if (del.disabled) return;
+      del.disabled = true;
+      var target = del.dataset.srcDel;
+      srcSay('正在删除…');
+      fetch('/api/dsh/sources?url=' + encodeURIComponent(target), {
+        method: 'DELETE', credentials: 'same-origin',
+      }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }); })
+        .then(function (d) { srcSay('已删除 ' + target, 'ok'); renderSources(d.sources || []); })
+        .catch(function (err) { srcSay(err.message, 'bad'); })
+        .then(function () { del.disabled = false; });
+    }
+  });
+
+  $('search').addEventListener('click', searchMarket);
+  $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') searchMarket(); });
+
+  $('market').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-install]');
+    if (!btn) return;
+    var items = JSON.parse($('market').dataset.payload || '[]');
+    var it = items[Number(btn.dataset.install)];
+    if (!it || !it.spec) return;
+    btn.disabled = true;
+    btn.textContent = '安装中…';
+    api('/api/dsh/install', { spec: it.spec }).then(function (d) {
+      say('已安装：' + d.plugin.name + '（' + d.plugin.verdict + '）', 'ok');
+      refresh();
+      refreshSources();
+      btn.textContent = '已安装';
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = '安装';
+      say('安装失败：' + err.message, 'bad');
+    });
+  });
+
+  $('install').addEventListener('click', function () {
+    var repo = $('repo').value.trim();
+    if (!repo) return say('先填一个 GitHub 仓库地址', 'bad');
+    var btn = this;
+    btn.disabled = true;
+    say('正在下载并解包…（带视频素材的插件可能几十 MB）');
+    api('/api/dsh/install', { repo: repo }).then(function (d) {
+      say('已安装：' + d.plugin.name + '（' + d.plugin.verdict + '）', 'ok');
+      $('repo').value = '';
+      refresh();
+    }).catch(function (e) {
+      say('安装失败：' + e.message, 'bad');
+    }).then(function () { btn.disabled = false; });
+  });
+
+  // ---------------------------------------------------------------- 插件设置抽屉
+  var DRAWER_OPEN = null;
+
+  var KNOWN_SETTINGS = {
+    'dsh-550c-boot': {
+      title: '550C 开机动画',
+      items: [
+        {
+          key: 'dsh-550c-boot:mode', label: '片头模式', type: 'select', def: 'simple', api: '/api/boot',
+          options: [['simple', '简易'], ['full', '完整'], ['off', '关闭']],
+          tip: '简易模式只保留字标、扫描线与淡入，几乎不占性能；完整模式播放整套 550C 动画。这里改的是全站片头档位。',
+        },
+        {
+          key: 'dsh-550c-boot:scheme', label: '配色', type: 'select', def: 'amber',
+          options: [['amber', '琥珀（原版）'], ['green', '绿色'], ['cyan', '青色'], ['white', '白色']],
+          tip: '改配色会覆盖插件自带皮肤的数据属性；选琥珀即回到原版。',
+        },
+      ],
+      after: '改完回首页刷新一次生效。',
+    },
+    '@deepseekstudio/dsh-deepseek-pet': {
+      title: '桌宠',
+      items: [
+        {
+          key: 'dsh-pet-hidden', label: '显示桌宠', type: 'visible', def: '0',
+          tip: '关掉后首页不再出现桌宠；这里保存的是浏览器本地开关。',
+        },
+      ],
+      actions: [
+        { label: '重置桌宠位置', run: function () { lsSet('dsh-pet-pos', ''); toast('已清除位置，下次打开首页会重新归位'); } },
+      ],
+      after: '桌面窗口拉不起来时，网页内桌宠仍然可用；设置随浏览器保存。',
+    },
+  };
+
+  function lsGet(key, def) {
+    try { var v = localStorage.getItem(key); return v == null ? def : v; } catch (e) { return def; }
+  }
+  function lsSet(key, val) {
+    try { if (val == null || val === '') localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) { /* 忽略 */ }
+  }
+  function toast(text) {
+    var el = $('drawer-toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function settingRow(label, tip) {
+    var row = el('div', 'set-row');
+    var lab = el('div', 'lab');
+    lab.appendChild(el('b', null, label));
+    if (tip) lab.appendChild(el('span', null, tip));
+    row.appendChild(lab);
+    return row;
+  }
+
+  function section(title) {
+    var sec = el('div', 'drawer-sec');
+    sec.appendChild(el('h3', null, title));
+    return sec;
+  }
+
+  function makeSwitch(checked, onChange) {
+    var wrap = el('label', 'switch');
+    var input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!checked;
+    var sl = el('span', 'sl');
+    input.addEventListener('change', function () { onChange(input.checked); });
+    wrap.appendChild(input);
+    wrap.appendChild(sl);
+    return wrap;
+  }
+
+  // FlyMemory 没有客户端半部，它自己的设置卡由服务端接口喂数据。
+  function flymemorySection(body) {
+    var sec = section('记忆服务 · FlyMemory');
+    var badge = el('span', 'fm-badge off', '检测中');
+    var head = el('div', 'drawer-actions');
+    head.style.alignItems = 'center';
+    head.appendChild(badge);
+    sec.appendChild(head);
+
+    var grid = el('div', 'fm-grid');
+    var toolCell = el('div', 'fm-cell'); toolCell.appendChild(el('b', null, 'MCP 工具')); var toolVal = el('span', null, '—'); toolCell.appendChild(toolVal);
+    var libCell = el('div', 'fm-cell'); libCell.appendChild(el('b', null, '记忆库')); var libVal = el('span', null, '—'); libCell.appendChild(libVal);
+    var dirCell = el('div', 'fm-cell'); dirCell.appendChild(el('b', null, '数据目录')); var dirVal = el('span', null, '—'); dirCell.appendChild(dirVal);
+    var muteCell = el('div', 'fm-cell'); muteCell.appendChild(el('b', null, '召回状态')); var muteVal = el('span', null, '—'); muteCell.appendChild(muteVal);
+    [toolCell, libCell, dirCell, muteCell].forEach(function (c) { grid.appendChild(c); });
+    sec.appendChild(grid);
+
+    var stats = el('div', 'fm-stats', '正在读取记忆统计…');
+    sec.appendChild(stats);
+
+    var acts = el('div', 'drawer-actions');
+    acts.style.marginTop = '10px';
+    var refreshBtn = el('button', null, '刷新状态');
+    var restartBtn = el('button', null, '重启记忆服务');
+    var muteBtn = el('button', null, '静音 1 小时');
+    var unmuteBtn = el('button', null, '取消静音');
+    [refreshBtn, restartBtn, muteBtn, unmuteBtn].forEach(function (b) { b.type = 'button'; acts.appendChild(b); });
+    sec.appendChild(acts);
+
+    var recall = el('div', 'fm-recall');
+    var input = document.createElement('input');
+    input.type = 'text'; input.placeholder = '输入一句话，测试能不能回忆起旧事';
+    var recallBtn = el('button', 'primary', '记忆自检');
+    recallBtn.type = 'button';
+    recall.appendChild(input); recall.appendChild(recallBtn);
+    sec.appendChild(recall);
+    var out = el('div', 'fm-recall-out');
+    sec.appendChild(out);
+
+    function busy(on) {
+      [refreshBtn, restartBtn, muteBtn, unmuteBtn, recallBtn].forEach(function (b) { b.disabled = on; });
+    }
+    function paint(d) {
+      badge.className = 'fm-badge ' + (d.online ? 'on' : 'off');
+      badge.textContent = d.online ? '在线' : '离线';
+      toolVal.textContent = d.online ? (d.tools.length + ' 个可用') : '未连接';
+      libVal.textContent = d.library && d.library.exists
+        ? d.library.sizeMB + ' MB · ' + (d.library.path || '').split('/').pop()
+        : '还没有记忆库';
+      dirVal.textContent = d.dataDir || '—';
+      muteVal.textContent = d.mute ? ('已静音，剩 ' + d.mute.minutes + ' 分钟') : '正常召回';
+      stats.textContent = d.stats || (d.online ? '服务在线，但没有返回统计。' : ('服务未启动' + (d.error ? '：' + d.error : '')));
+      if (d.tools && d.tools.length) stats.textContent = d.stats || (d.tools.length + ' 个工具：' + d.tools.join('、'));
+    }
+    function load() {
+      busy(true);
+      api('/api/dsh/flymemory').then(paint).catch(function (e) { stats.textContent = '读取失败：' + e.message; })
+        .then(function () { busy(false); });
+    }
+    refreshBtn.addEventListener('click', load);
+    restartBtn.addEventListener('click', function () {
+      busy(true); out.textContent = '';
+      api('/api/dsh/flymemory', { action: 'restart' }).then(function (d) {
+        paint(d); toast('记忆服务已重启');
+      }).catch(function (e) { toast('重启失败：' + e.message); stats.textContent = '重启失败：' + e.message; })
+        .then(function () { busy(false); });
+    });
+    muteBtn.addEventListener('click', function () {
+      api('/api/dsh/flymemory', { action: 'mute', minutes: 60 }).then(function () { toast('已静音 1 小时'); load(); })
+        .catch(function (e) { toast('静音失败：' + e.message); });
+    });
+    unmuteBtn.addEventListener('click', function () {
+      api('/api/dsh/flymemory', { action: 'unmute' }).then(function () { toast('已取消静音'); load(); })
+        .catch(function (e) { toast('取消失败：' + e.message); });
+    });
+    recallBtn.addEventListener('click', function () {
+      var q = input.value.trim();
+      if (!q) { out.textContent = '先填一句要测试的话。'; return; }
+      busy(true); out.textContent = '正在检索…';
+      api('/api/dsh/flymemory', { action: 'recall', query: q }).then(function (d) {
+        out.textContent = d.result || '没有召回内容';
+      }).catch(function (e) { out.textContent = '检索失败：' + e.message; })
+        .then(function () { busy(false); });
+    });
+
+    load();
+    return sec;
+  }
+
+  function openDrawer(plugin) {
+    DRAWER_OPEN = plugin;
+    $('drawer-name').textContent = plugin.name;
+    $('drawer-sub').textContent = 'v' + plugin.version + ' · ' + plugin.repo
+      + (plugin.enabled ? ' · 已启用' : ' · 已停用');
+
+    var body = $('drawer-body');
+    body.innerHTML = '';
+
+    // 1. 运行状态
+    var runSec = section('运行状态');
+    var runRow = settingRow('启用插件', plugin.enabled ? '当前已启用；停用会撤销注入和工具注册。' : '当前已停用；启用后重新装载。');
+    runRow.appendChild(makeSwitch(plugin.enabled, function (on) {
+      api('/api/dsh/toggle', { name: plugin.name, enabled: on }).then(function () {
+        refresh().then(function () {
+          var fresh = LIST_CACHE.filter(function (x) { return x.name === plugin.name; })[0];
+          if (fresh) openDrawer(fresh);
+        });
+      }).catch(function (err) { say('切换失败：' + err.message, 'bad'); toast('切换失败：' + err.message); });
+    }));
+    runSec.appendChild(runRow);
+
+    var rt = plugin.runtime || {};
+    var status = rt.status === 'ready'
+      ? '已装载' + (rt.rows ? ' · 注入 ' + rt.rows + ' 行' : '')
+      : (rt.status ? '装载失败：' + (rt.error || rt.status) : '尚未装载');
+    var stRow = settingRow('运行态', status);
+    runSec.appendChild(stRow);
+    if (rt.tools && rt.tools.length) {
+      var toolsRow = settingRow('注册工具', rt.tools.join('、') + '（模型可在对话里调用）');
+      runSec.appendChild(toolsRow);
+    }
+    body.appendChild(runSec);
+
+    // 2. 设置项
+    var known = KNOWN_SETTINGS[plugin.name] || { items: [] };
+    var setSec = section(known.title ? known.title + ' · 设置' : '插件设置');
+
+    (known.items || []).forEach(function (item) {
+      var row = settingRow(item.label, item.tip);
+      if (item.type === 'select') {
+        var sel = document.createElement('select');
+        item.options.forEach(function (o) {
+          var opt = document.createElement('option');
+          opt.value = o[0]; opt.textContent = o[1];
+          sel.appendChild(opt);
+        });
+        var cur = lsGet(item.key, item.def);
+        sel.value = cur;
+        sel.addEventListener('change', function () {
+          var prev = cur;
+          var val = sel.value;
+          var label = sel.options[sel.selectedIndex].textContent;
+          var save = item.api ? api(item.api, { mode: val }) : Promise.resolve();
+          save.then(function () {
+            lsSet(item.key, val);
+            cur = val;
+            toast('已保存：' + item.label + ' = ' + label);
+          }).catch(function (err) {
+            sel.value = prev;
+            toast('保存失败：' + err.message);
+          });
+        });
+        row.appendChild(sel);
+      } else if (item.type === 'visible') {
+        var visible = lsGet(item.key, item.def) !== '1';
+        row.appendChild(makeSwitch(visible, function (on) {
+          lsSet(item.key, on ? '0' : '1');
+          toast(on ? '已保存：首页显示桌宠' : '已保存：首页隐藏桌宠');
+        }));
+      }
+      setSec.appendChild(row);
+    });
+
+    // 每个插件都有的备注设置，未知插件也至少有一个可落盘的设置
+    var noteRow = settingRow('插件备注', '只保存在这台浏览器，用来记录这个插件的用途或改动。');
+    var note = document.createElement('input');
+    note.type = 'text';
+    note.placeholder = '例如：只启用片头，不开 BGM';
+    note.value = lsGet('dsh-plugin-note:' + plugin.name, '');
+    note.addEventListener('change', function () {
+      lsSet('dsh-plugin-note:' + plugin.name, note.value.trim());
+      toast('备注已保存');
+    });
+    noteRow.appendChild(note);
+    setSec.appendChild(noteRow);
+
+    if (!(known.items || []).length && plugin.name !== 'dsh-flymemory') {
+      var empty = el('p', 'drawer-note', '这个插件没有内置可调参数；上面的启停、备注和下方「插件自带界面」仍可管理它。');
+      setSec.appendChild(empty);
+    }
+    if (known.after) setSec.appendChild(el('p', 'drawer-note', known.after));
+    body.appendChild(setSec);
+
+    if (plugin.name === 'dsh-flymemory') body.appendChild(flymemorySection());
+
+    // 3. 插件自带界面
+    if (plugin.clientPath) {
+      var uiSec = section('插件自带界面 · 设置卡与插槽');
+      uiSec.appendChild(el('p', 'drawer-note', '这个插件带客户端半部（React 设置卡/插槽），下面就是它自己的界面，可以在抽屉里直接操作。'));
+      var frame = document.createElement('iframe');
+      frame.className = 'plugin-frame';
+      frame.src = '/dsh-ui.html?plugin=' + encodeURIComponent(plugin.name);
+      frame.loading = 'lazy';
+      frame.title = plugin.name + ' 插件界面';
+      uiSec.appendChild(frame);
+      var uiActions = el('div', 'drawer-actions');
+      var uiLink = el('a', 'btn', '在新页面打开');
+      uiLink.href = '/dsh-ui.html?plugin=' + encodeURIComponent(plugin.name);
+      uiLink.target = '_blank'; uiLink.rel = 'noopener';
+      uiActions.appendChild(uiLink);
+      uiSec.appendChild(uiActions);
+      body.appendChild(uiSec);
+    }
+
+    // 4. 操作
+    var actSec = section('操作');
+    var acts = el('div', 'drawer-actions');
+    var prev = el('button', null, '预览');
+    prev.type = 'button';
+    prev.addEventListener('click', function () {
+      window.open('/dsh-preview?plugin=' + encodeURIComponent(plugin.name), '_blank');
+    });
+    var rem = el('button', null, '卸载');
+    rem.type = 'button';
+    rem.style.color = '#f87171';
+    rem.style.borderColor = '#63313a';
+    rem.addEventListener('click', function () {
+      if (!confirm('卸载 ' + plugin.name + '？')) return;
+      api('/api/dsh/uninstall', { name: plugin.name }).then(function () {
+        closeDrawer(); refresh(); say('已卸载 ' + plugin.name, 'ok');
+      }).catch(function (err) { toast('卸载失败：' + err.message); });
+    });
+    acts.appendChild(prev);
+    acts.appendChild(rem);
+    actSec.appendChild(acts);
+    body.appendChild(actSec);
+
+    // 5. 已知插件的额外动作
+    if (known.actions) {
+      var extra = section('更多');
+      var box = el('div', 'drawer-actions');
+      known.actions.forEach(function (a) {
+        var b = el('button', null, a.label); b.type = 'button';
+        b.addEventListener('click', a.run);
+        box.appendChild(b);
+      });
+      extra.appendChild(box);
+      body.appendChild(extra);
+    }
+
+    $('drawer-mask').classList.add('show');
+    $('drawer').classList.add('show');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    // 抽屉打开时锁背景滚动，避免移动端双滚动条；关闭后恢复
+    document.body.style.overflow = 'hidden';
+    var closer = $('drawer-close');
+    if (closer && typeof closer.focus === 'function') closer.focus();
+  }
+
+  function closeDrawer() {
+    DRAWER_OPEN = null;
+    $('drawer').classList.remove('show');
+    $('drawer-mask').classList.remove('show');
+    $('drawer').setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  $('drawer-close').addEventListener('click', closeDrawer);
+  $('drawer-mask').addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
+
+  $('list').addEventListener('click', function (e) {
+    var item = e.target.closest('.item');
+    var btn = e.target.closest('button');
+    if (item && !btn) {
+      var p0 = LIST_CACHE.filter(function (x) { return x.name === item.dataset.settings; })[0];
+      if (p0) openDrawer(p0);
+      return;
+    }
+    if (!btn) return;
+    var act = btn.dataset.act, name = btn.dataset.name;
+    if (act === 'settings') {
+      var p1 = LIST_CACHE.filter(function (x) { return x.name === name; })[0];
+      if (p1) openDrawer(p1);
+      return;
+    }
+    if (act === 'preview') {
+      window.open('/dsh-preview?plugin=' + encodeURIComponent(name), '_blank');
+      return;
+    }
+    if (act === 'toggle') {
+      btn.disabled = true;
+      api('/api/dsh/toggle', { name: name, enabled: btn.dataset.on === 'true' }).then(function () {
+        refresh();
+      }).catch(function (err) {
+        say('切换失败：' + err.message, 'bad');
+        btn.disabled = false;
+      });
+      return;
+    }
+    if (act === 'remove') {
+      if (!confirm('卸载 ' + name + '？')) return;
+      api('/api/dsh/uninstall', { name: name }).then(refresh).catch(function (err) { say('卸载失败：' + err.message, 'bad'); });
+    }
+  });
+
+  $('list').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var item = e.target.closest('.item');
+    if (!item) return;
+    e.preventDefault();
+    var p = LIST_CACHE.filter(function (x) { return x.name === item.dataset.settings; })[0];
+    if (p) openDrawer(p);
+  });
+
+  refresh();
+  refreshSources();
+})();
+</script>
+</body>
+</html>

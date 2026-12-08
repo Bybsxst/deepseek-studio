@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>插件界面 · 设置卡与插槽</title>
+<style>
+  body{margin:0;background:#0b0f14;color:#e8eef7;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",sans-serif}
+  .wrap{max-width:1000px;margin:0 auto;padding:26px 18px 60px}
+  h1{font-size:20px;margin:0 0 6px}
+  .sub{color:#8fa3bb;font-size:13px;margin-bottom:16px}
+  #app{min-height:200px}
+  .foot{color:#5f7188;font-size:12.5px;margin-top:18px}
+  a{color:#7cc4ff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>插件界面：设置卡与插槽</h1>
+  <div class="sub">
+    这里用本站自带的 React 18 承载 DSH 插件的客户端半部：<code>__ModuleLoader__</code> 负责物化模块，
+    <code>ctx.slots.register()</code> 收下每个贡献，按 <code>order</code> 渲染成卡片。逐条错误隔离，一条炸了不影响别的。
+  </div>
+  <div id="app"><div style="color:#8fa3bb">正在装载插件…</div></div>
+  <div class="foot">数据来源：<a href="/api/dsh/list">/api/dsh/list</a> · 返回 <a href="/dsh.html">插件管理</a></div>
+</div>
+
+<script src="/vendor/react.js"></script>
+<script src="/vendor/react-dom.js"></script>
+<script src="/dsh-plugin-host.js?v=20261120j"></script>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  if (!window.DshPluginUI) {
+    app.innerHTML = '<div style="color:#f87171">宿主脚本没有加载起来（/dsh-plugin-host.js）。</div>';
+    return;
+  }
+
+  // 管理页点某个插件进来时只装载它的客户端半部；不带参数则装载全部。
+  var only = '';
+  try { only = new URLSearchParams(location.search).get('plugin') || ''; } catch (e) { /* 忽略 */ }
+  if (only) {
+    var h = document.querySelector('h1');
+    var sub = document.querySelector('.sub');
+    if (h) h.textContent = only + ' · 插件设置';
+    if (sub) sub.innerHTML = '这里是这个插件自己的设置卡与插槽。<a href="/dsh.html">返回插件管理</a>';
+  }
+
+  function mutePluginSplash() {
+    // 550C 用 window.__dsh550cState 记「本页已播过片头」。管理页先占位，
+    // 让它别把整屏盖住；插件自己会继续往这个对象里写，主站不受影响。
+    try {
+      var prev = window.__dsh550cState;
+      window.__dsh550cState = { applied: false, splashPlayed: true, bootPageOwned: false };
+      return function () {
+        if (prev !== undefined) window.__dsh550cState = prev;
+        else delete window.__dsh550cState; // 之前没有就删掉临时对象，不留污染
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function boot(list) {
+    var clients = (list.plugins || [])
+      .filter(function (p) { return p.enabled && p.clientPath && (!only || p.name === only); })
+      .map(function (p) { return { name: p.name, path: p.clientPath }; });
+
+    if (!clients.length) {
+      app.innerHTML = '<div style="color:#8fa3bb">'
+        + (only
+            ? '这个插件没有可用的客户端设置卡（可能只带服务端半部，或已停用）。<br><a href="/dsh.html">返回插件管理</a>'
+            : '没有已启用且带界面半部的插件。先去 <a href="/dsh.html">插件管理</a> 启用一个。')
+        + '</div>';
+      return;
+    }
+
+    // 插件可能自带片头遮罩（比如 550C）。这个页面是管理界面，先临时把
+    // 「今天已经播过片头」的标记置上，装载完再原样还原 —— 主站不受影响。
+    var splashRestore = mutePluginSplash();
+
+    var pending = clients.length;
+    clients.forEach(function (c) {
+      var s = document.createElement('script');
+      s.src = c.path;
+      s.onload = function () {
+        pending -= 1;
+        if (pending === 0) run(clients);
+      };
+      s.onerror = function () {
+        console.warn('[dsh-ui] bundle 加载失败 ' + c.path);
+        pending -= 1;
+        if (pending === 0) run(clients);
+      };
+      document.body.appendChild(s);
+    });
+
+    function run(cs) {
+      window.DshPluginUI.mount(cs.map(function (c) { return c.name; }));
+      if (splashRestore) splashRestore();
+      // 有的插件会给 <html> 挂首帧黑屏类，这里顺手摘掉
+      document.documentElement.classList.remove('dsh550c-first');
+      window.DshPluginUI.render(app);
+    }
+  }
+
+  fetch('/api/dsh/list', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(boot)
+    .catch(function (err) {
+      app.innerHTML = '<div style="color:#f87171">读取插件列表失败：' + err.message
+        + '<br><span style="color:#8fa3bb">如果提示需要登录，请先去 <a href="./">首页</a> 输入访问密码。</span></div>';
+    });
+})();
+</script>
+</body>
+</html>

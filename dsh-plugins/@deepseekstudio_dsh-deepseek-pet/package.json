@@ -1,0 +1,63 @@
+{
+  "name": "@deepseekstudio/dsh-deepseek-pet",
+  "version": "0.2.14",
+  "license": "MIT",
+  "author": "Yoshino-JF",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Yoshino-JF/dsh-deepseek-pet.git"
+  },
+  "homepage": "https://github.com/Yoshino-JF/dsh-deepseek-pet#readme",
+  "bugs": {
+    "url": "https://github.com/Yoshino-JF/dsh-deepseek-pet/issues"
+  },
+  "private": false,
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "description": "DeepSeek \u684c\u5ba0\uff1a\u628a\u300cDSH \u8d26\u6237\u4f59\u989d + \u84dd\u9cb8\u5973\u4ec6\u684c\u5ba0\u300d\u8fde\u8d77\u6765\u3002\u5bbf\u4e3b\u7aef\u67e5\u8be2\u4f59\u989d\u3001\u901a\u8fc7 127.0.0.1 \u56de\u73af\u63a5\u53e3\u5582\u7ed9\u684c\u9762\u60ac\u6d6e\u7a97\uff0c\u5e76\u63d0\u4f9b pet_balance / pet_control \u4e24\u4e2a\u6a21\u578b\u5de5\u5177\u3002",
+  "type": "module",
+  "main": "index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./client": "./lib/client.js"
+  },
+  "files": [
+    "LICENSE",
+    "LICENSE-ART.md",
+    "README.md",
+    "RELEASE-NOTES-*.md",
+    "RELEASE.md",
+    "cordis.patch.yml",
+    "icon.svg",
+    "index.js",
+    "lib",
+    "locale/*.json",
+    "pet-src/",
+    "pet/"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek",
+    "desktop-pet",
+    "balance"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

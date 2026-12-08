@@ -1,0 +1,415 @@
+/* 灵动岛 = 顶栏。
+   打包产物的顶栏（模型 / 思考强度 / 联网 / 本地命令 / 侧栏 / 清空当前）
+   视觉上整条隐藏，岛里的控件是它的代理；本地补丁的节点
+   （主题、绘图、APK 工作台、工作模式）直接搬进岛卡片的插槽里。 */
+
+/* ---------- 顶栏隐藏 ----------
+   visibility 而不是 display:none：React 仍把它当正常子节点，
+   开合设置面板时的 insertBefore 不会抛 NotFoundError。
+   高度压到 32px，岛就浮在这条空带里，聊天区不跳动。 */
+.topbar {
+  visibility: hidden !important;
+  height: 32px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+.topbar > * { pointer-events: none !important; }
+/* “清空当前”按需求删除（保留节点，避免 React 卸载时 removeChild 抛错） */
+.topbar-right .ghost-btn { display: none !important; }
+
+/* ---------- 岛的位置 ---------- */
+.ds-island-dock {
+  position: fixed; top: 4px; left: 50%; transform: translateX(-50%);
+  z-index: 70; display: flex; align-items: center; gap: 6px;
+}
+
+/* ---------- 岛本体 ---------- */
+#ds-island {
+  display: inline-flex; flex: none; align-items: center; gap: 4px;
+  height: 20px; padding: 0 8px 0 7px; border-radius: 999px;
+  touch-action: none;
+  border: 1px solid rgba(130, 165, 255, .26);
+  background: rgba(8, 12, 22, .72);
+  color: #cfe0ff; font-size: 10px; line-height: 1;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, .38), inset 0 1px rgba(255, 255, 255, .07);
+  transition: max-width .3s cubic-bezier(.22, .9, .25, 1),
+              padding .3s cubic-bezier(.22, .9, .25, 1),
+              transform .16s ease,
+              opacity .25s ease, background .25s ease, border-color .25s ease;
+  max-width: 186px; overflow: hidden;
+  background-image: linear-gradient(90deg, rgba(111, 150, 255, .24), rgba(111, 150, 255, .24));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: max-width .3s cubic-bezier(.22, .9, .25, 1),
+              padding .3s cubic-bezier(.22, .9, .25, 1),
+              transform .16s ease,
+              opacity .25s ease, background-color .25s ease,
+              border-color .25s ease, background-size .45s cubic-bezier(.3, .8, .3, 1);
+}
+#ds-island:not(.dsi-idle) { background-size: calc(var(--dsi-pct, 0) * 1%) 100%; }
+#ds-island.dsi-pressing { transform: scale(.94); background: rgba(16, 24, 44, .9); }
+#ds-island.dsi-longpress { transform: scale(1.06); border-color: rgba(130, 165, 255, .7); }
+html.ds-perf #ds-island.dsi-pressing,
+html.ds-perf #ds-island.dsi-longpress { transform: none; }
+#ds-island:focus-visible { outline: 2px solid rgba(130, 165, 255, .7); outline-offset: 2px; }
+#ds-island .dsi-orb {
+  position: relative; width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: #6f96ff;
+}
+#ds-island .dsi-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ds-island .dsi-timer {
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 9px; color: #8fa4c8; flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 运行中：环脉冲 */
+#ds-island[data-phase="request"] .dsi-orb,
+#ds-island[data-phase="gen"] .dsi-orb,
+#ds-island[data-phase="tool"] .dsi-orb {
+  animation: dsi-pulse 1.6s ease-in-out infinite;
+}
+@keyframes dsi-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(111, 150, 255, .5); }
+  50% { box-shadow: 0 0 0 5px rgba(111, 150, 255, 0); }
+}
+#ds-island[data-phase="tool"] { border-color: rgba(240, 178, 70, .38); color: #ffe4b0; }
+#ds-island[data-phase="tool"] .dsi-orb { background: #f0b246; animation-name: dsi-pulse-amber; }
+@keyframes dsi-pulse-amber {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(240, 178, 70, .5); }
+  50% { box-shadow: 0 0 0 5px rgba(240, 178, 70, 0); }
+}
+#ds-island[data-phase="done"] { border-color: rgba(70, 210, 150, .34); color: #b8f0d4; }
+#ds-island[data-phase="done"] .dsi-orb { background: #46d296; }
+#ds-island[data-phase="error"] { border-color: rgba(255, 110, 110, .4); color: #ffc4c4; }
+#ds-island[data-phase="error"] .dsi-orb { background: #ff6e6e; }
+
+/* ---------- 第三版：顶栏整体收进岛里 ----------
+   顶栏（模型 / 思考强度 / 联网 / 本地命令 / 系统 / 绘图 / APK / 工作模式 / 主题）
+   全部由岛卡片的代理控件提供，真实顶栏只留 DOM 不显示，React 引用照旧可用。
+   岛的 dock 固定在顶部居中，21px 高的胶囊，空闲时只剩一个状态点。 */
+html.ds-island-top .topbar { display: none !important; }
+html.ds-island-top .main { padding-top: 24px; }
+
+.ds-island-dock {
+  position: fixed; top: 5px; left: 50%;
+  transform: translateX(-50%);
+  z-index: 88; display: flex; align-items: center; gap: 6px;
+  pointer-events: none;
+}
+.ds-island-dock > * { pointer-events: auto; }
+
+html.ds-island-top #ds-island {
+  display: inline-flex;
+  height: 21px; padding: 0 7px 0 6px; gap: 4px;
+  max-width: 158px; font-size: 10px;
+  border-radius: 999px;
+}
+html.ds-island-top #ds-island .dsi-orb { width: 5px; height: 5px; }
+html.ds-island-top #ds-island.dsi-idle { padding: 0 6px; }
+html.ds-island-top #ds-island.dsi-idle .dsi-label,
+html.ds-island-top #ds-island.dsi-idle .dsi-timer { display: none; }
+html.ds-island-top #ds-island.dsi-idle .dsi-orb { background: #5b6b85; }
+
+/* 卡片从岛下方展开，顶部空间变紧，往下挪一点 */
+html.ds-island-top #ds-island-card { width: 276px; padding: 9px 10px 10px; }
+html.ds-island-top #ds-island-card .dsi-grid { gap: 5px 10px; }
+
+/* 岛卡片里的控件行：APK / 工作模式 / 绘图 / 主题都落在这个插槽 */
+#ds-island-card .dsi-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  margin-top: 7px; padding-top: 7px;
+  border-top: 1px solid rgba(130, 165, 255, .14);
+}
+#ds-island-card .dsi-tools:empty { display: none; }
+/* APK / 工作模式的外层包装（ds-topbar-tools）现在在插槽里，
+   用 display:contents 让四颗芯片排在同一行 */
+#ds-island-card .dsi-tools .ds-topbar-tools { display: contents; }
+#ds-island-card .dsi-tools .ds-work-chip,
+#ds-island-card .dsi-tools .ds-apk-chip {
+  position: static !important; top: auto !important; right: auto !important;
+  bottom: auto !important; left: auto !important;
+  height: 22px; padding: 0 8px; font-size: 10.5px; gap: 4px;
+  border-radius: 999px; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, .05); z-index: auto;
+}
+#ds-island-card .dsi-tools .ds-apk-chip { color: #c7d8ff; border-color: rgba(111, 150, 255, .3); }
+#ds-island-card .dsi-tools .ds-theme-toggle { width: 22px; height: 22px; }
+html[data-ds-theme="light"] #ds-island-card .dsi-tools .ds-work-chip { background: rgba(20, 34, 60, .05); }
+
+/* ---------- 卡片 ---------- */
+#ds-island-card {
+  position: fixed; z-index: 76; width: 258px;
+  padding: 8px 9px 9px; border-radius: 13px;
+  border: 1px solid rgba(130, 165, 255, .24);
+  background: rgba(8, 12, 22, .93);
+  color: #dce6f8; font-size: 11px; line-height: 1.45;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .5), inset 0 1px rgba(255, 255, 255, .06);
+  transform: translateX(-50%);
+  transform-origin: top center;
+}
+#ds-island-card[hidden] { display: none; }
+#ds-island-card.dsi-in { animation: dsi-card-in .24s cubic-bezier(.22, .9, .25, 1) both; }
+@keyframes dsi-card-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-5px) scale(.97); filter: blur(5px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); filter: blur(0); }
+}
+#ds-island-card .dsi-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+#ds-island-card .dsi-head-title { margin-right: auto; letter-spacing: .04em; color: #a9bcdc; font-size: 10.5px; }
+#ds-island-card .dsi-head-state { font-size: 10px; color: #8fb0ff; }
+#ds-island-card .dsi-x {
+  border: 0; background: transparent; color: #6f7d92; cursor: pointer;
+  padding: 0 2px; font-size: 13px; line-height: 1; border-radius: 5px;
+}
+#ds-island-card .dsi-x:hover { color: #dce6f8; }
+
+#ds-island-card .dsi-track {
+  position: relative; height: 3px; border-radius: 999px; overflow: hidden;
+  background: rgba(255, 255, 255, .08); margin-bottom: 6px;
+}
+#ds-island-card .dsi-track-row {
+  display: flex; align-items: center; gap: 7px; margin-bottom: 6px;
+}
+#ds-island-card .dsi-track-row .dsi-track { flex: 1; min-width: 0; margin-bottom: 0; }
+#ds-island-card .dsi-pct {
+  flex: none; min-width: 30px; text-align: right;
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 10px; font-weight: 600; color: #9fb6de;
+  font-variant-numeric: tabular-nums;
+}
+#ds-island-card .dsi-track i {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 34%; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(111, 150, 255, .1), #6f96ff, rgba(111, 150, 255, .1));
+  /* left 改成 transform：这条动画在生成期间一直跑，left 每帧都会触发一次布局 */
+  animation: dsi-sweep 1.5s cubic-bezier(.5, 0, .5, 1) infinite;
+  will-change: transform;
+}
+@keyframes dsi-sweep {
+  0%   { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(294%, 0, 0); }
+}
+#ds-island-card[data-phase="tool"] .dsi-track i {
+  background: linear-gradient(90deg, rgba(240, 178, 70, .1), #f0b246, rgba(240, 178, 70, .1));
+}
+#ds-island-card[data-phase="done"] .dsi-track i,
+#ds-island-card[data-phase="error"] .dsi-track i {
+  animation: none; left: 0; width: 100%;
+}
+#ds-island-card[data-phase="done"] .dsi-track i { background: #46d296; }
+#ds-island-card[data-phase="error"] .dsi-track i { background: #ff6e6e; }
+
+#ds-island-card .dsi-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-bottom: 6px;
+}
+#ds-island-card .dsi-cell { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+#ds-island-card .dsi-cell span { color: #7d8ba3; font-size: 10px; }
+#ds-island-card .dsi-cell b {
+  font-weight: 600; font-size: 10.5px; color: #dce6f8;
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+#ds-island-card .dsi-steps {
+  display: flex; flex-direction: column; gap: 3px;
+  max-height: 84px; overflow: auto;
+  border-top: 1px solid rgba(255, 255, 255, .07); padding-top: 6px;
+}
+#ds-island-card .dsi-steps:empty { display: none; }
+#ds-island-card .dsi-step {
+  display: flex; align-items: baseline; gap: 6px;
+  font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 10px; color: #a9b8cd;
+}
+#ds-island-card .dsi-step em {
+  font-style: normal; flex: none; width: 5px; height: 5px; border-radius: 50%;
+  background: #f0b246; transform: translateY(-1px);
+}
+#ds-island-card .dsi-step.ok em { background: #46d296; }
+#ds-island-card .dsi-step.bad em { background: #ff6e6e; }
+#ds-island-card .dsi-step u {
+  text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#ds-island-card .dsi-empty { color: #6f7d92; font-size: 10px; }
+
+/* ---------- 岛内的顶栏控件 ---------- */
+#ds-island-card .dsi-ctl {
+  margin-top: 7px; padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  display: flex; flex-direction: column; gap: 4px;
+}
+#ds-island-card .dsi-row { display: flex; align-items: center; gap: 4px; }
+#ds-island-card .dsi-sel {
+  flex: 1 1 0; min-width: 0; height: 22px;
+  padding: 0 18px 0 6px; border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, .11);
+  background-color: rgba(255, 255, 255, .05);
+  color: #dce6f8; font-size: 10.5px; line-height: 1;
+  cursor: pointer; appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #7d8ba3 50%),
+                    linear-gradient(135deg, #7d8ba3 50%, transparent 50%);
+  background-position: calc(100% - 10px) 9px, calc(100% - 6px) 9px;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+#ds-island-card .dsi-sel:hover { border-color: rgba(130, 165, 255, .4); }
+#ds-island-card .dsi-sel option { background: #0b1020; color: #dce6f8; }
+#ds-island-card .dsi-btn {
+  width: 22px; height: 22px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 7px; border: 1px solid rgba(255, 255, 255, .11);
+  background: rgba(255, 255, 255, .05); color: #a9bcdc;
+  font-size: 12px; line-height: 1; cursor: pointer; padding: 0;
+}
+#ds-island-card .dsi-btn:hover { color: #fff; border-color: rgba(130, 165, 255, .45); }
+#ds-island-card .dsi-tg {
+  height: 22px; padding: 0 8px; flex: none;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .11);
+  background: rgba(255, 255, 255, .04); color: #93a4bd;
+  font-size: 10.5px; line-height: 1; cursor: pointer;
+  transition: color .16s, border-color .16s, background .16s;
+}
+#ds-island-card .dsi-tg:hover { color: #dce6f8; border-color: rgba(255, 255, 255, .26); }
+#ds-island-card .dsi-tg.on {
+  color: #cfe0ff; border-color: rgba(111, 150, 255, .55); background: rgba(111, 150, 255, .18);
+}
+#ds-island-card .dsi-tg.dsi-cmd.on {
+  color: #ffe4b0; border-color: rgba(240, 178, 70, .55); background: rgba(240, 178, 70, .16);
+}
+
+/* 插槽：主题 / 绘图 / APK 工作台 / 工作模式 */
+#ds-island-card .dsi-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+  margin-top: 1px;
+}
+#ds-island-card .dsi-tools:empty { display: none; }
+/* APK / 工作模式的外层包装（ds-topbar-tools）现在在插槽里，
+   用 display:contents 让四颗芯片排在同一行 */
+#ds-island-card .dsi-tools .ds-topbar-tools { display: contents; }
+#ds-island-tools .ds-work-chip {
+  position: static !important; top: auto !important; right: auto !important;
+  bottom: auto !important; left: auto !important;
+  z-index: auto; display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 7px; margin: 0;
+  border-radius: 999px; font-size: 10px; line-height: 1;
+  border: 1px solid rgba(255, 255, 255, .13);
+  background: rgba(255, 255, 255, .05);
+  color: #93a4bd; cursor: pointer;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+#ds-island-tools .ds-work-chip:hover { color: #dce6f8; border-color: rgba(255, 255, 255, .28); }
+#ds-island-tools .ds-work-chip .ds-work-dot { width: 5px; height: 5px; }
+#ds-island-tools .ds-work-chip svg { width: 11px; height: 11px; }
+#ds-island-tools .ds-apk-chip {
+  color: #c7d8ff; border-color: rgba(111, 150, 255, .3); background: rgba(111, 150, 255, .09);
+}
+#ds-island-tools .ds-apk-chip:hover { color: #fff; border-color: rgba(111, 150, 255, .6); background: rgba(111, 150, 255, .17); }
+
+/* 主题按钮（ds-theme.css 里是 34px 方块，这里压到 22px） */
+#ds-island-tools .ds-theme-toggle {
+  width: 22px !important; height: 22px !important;
+  border-radius: 7px !important;
+}
+#ds-island-tools .ds-theme-toggle svg { width: 12px !important; height: 12px !important; }
+/* 绘图按钮（沿用打包的 .net-toggle 外观，压扁到芯片尺寸） */
+#ds-island-tools #ds-draw-toggle {
+  height: 20px; padding: 0 7px; flex: none; gap: 4px;
+  border-radius: 999px; font-size: 10px; line-height: 1;
+}
+#ds-island-tools #ds-draw-toggle svg { width: 11px; height: 11px; }
+
+/* ---------- 性能模式：只留必要动效 ---------- */
+html.ds-perf #ds-island { backdrop-filter: none; -webkit-backdrop-filter: none; transition: opacity .12s linear; }
+html.ds-perf #ds-island .dsi-orb { animation: none !important; }
+html.ds-perf #ds-island-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.ds-perf #ds-island-card.dsi-in { animation-duration: .12s; }
+html.ds-perf #ds-island-card .dsi-track i { animation: none; left: 0; width: 45%; }
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 860px) {
+  #ds-island { max-width: 124px; }
+  #ds-island-card { width: min(272px, calc(100vw - 16px)); }
+}
+
+/* ---------- 浅色主题 ---------- */
+html[data-ds-theme="light"] #ds-island {
+  background: rgba(255, 255, 255, .84); color: #2c3b53;
+  border-color: rgba(40, 80, 160, .18);
+  box-shadow: 0 3px 12px rgba(20, 35, 60, .12), inset 0 1px #fff;
+}
+html[data-ds-theme="light"] #ds-island .dsi-timer { color: #6b7a91; }
+html[data-ds-theme="light"] #ds-island[data-phase="tool"] { color: #8a5a12; border-color: rgba(190, 130, 30, .38); }
+html[data-ds-theme="light"] #ds-island[data-phase="done"] { color: #15734f; border-color: rgba(30, 150, 105, .35); }
+html[data-ds-theme="light"] #ds-island[data-phase="error"] { color: #b02a2a; border-color: rgba(210, 60, 60, .38); }
+html[data-ds-theme="light"] #ds-island-card {
+  background: rgba(255, 255, 255, .97); color: #22303f;
+  border-color: rgba(40, 80, 160, .16);
+  box-shadow: 0 18px 40px rgba(20, 35, 60, .18), inset 0 1px #fff;
+}
+html[data-ds-theme="light"] #ds-island-card .dsi-head-title { color: #5a6b84; }
+html[data-ds-theme="light"] #ds-island-card .dsi-cell span { color: #6b7a91; }
+html[data-ds-theme="light"] #ds-island-card .dsi-cell b { color: #16202e; }
+html[data-ds-theme="light"] #ds-island-card .dsi-step { color: #46566e; }
+html[data-ds-theme="light"] #ds-island-card .dsi-track { background: rgba(20, 34, 60, .09); }
+html[data-ds-theme="light"] #ds-island-card .dsi-pct { color: #4a5d7a; }
+html[data-ds-theme="light"] #ds-island { background-image: linear-gradient(90deg, rgba(59, 130, 246, .16), rgba(59, 130, 246, .16)); }
+html[data-ds-theme="light"] #ds-island-card .dsi-steps,
+html[data-ds-theme="light"] #ds-island-card .dsi-ctl { border-color: rgba(20, 34, 60, .1); }
+html[data-ds-theme="light"] #ds-island-card .dsi-sel {
+  background-color: rgba(20, 34, 60, .05);
+  border-color: rgba(20, 34, 60, .14); color: #22303f;
+}
+html[data-ds-theme="light"] #ds-island-card .dsi-sel option { background: #fff; color: #22303f; }
+html[data-ds-theme="light"] #ds-island-card .dsi-tg {
+  border-color: rgba(20, 34, 60, .14); background: rgba(20, 34, 60, .04); color: #5a6b84;
+}
+html[data-ds-theme="light"] #ds-island-card .dsi-tg.on {
+  color: #2d4a86; border-color: rgba(60, 100, 190, .4); background: rgba(60, 100, 190, .12);
+}
+html[data-ds-theme="light"] #ds-island-card .dsi-btn {
+  border-color: rgba(20, 34, 60, .14); background: rgba(20, 34, 60, .04); color: #5a6b84;
+}
+html[data-ds-theme="light"] #ds-island-tools .ds-work-chip {
+  background: rgba(20, 34, 60, .05); border-color: rgba(20, 34, 60, .12); color: #5a6b84;
+}
+html[data-ds-theme="light"] #ds-island-tools .ds-apk-chip {
+  color: #2d4a86; border-color: rgba(60, 100, 190, .26); background: rgba(60, 100, 190, .08);
+}
+
+/* ---------- 岛加长加宽（覆盖前面 21px / 158px 的定义） ----------
+   高 21→28px，宽上限 158→232px，左右内边距放宽到 14/12px，
+   空闲态也保底 96px 宽，不再缩成一个点。卡片下移量在 JS 里按
+   r.bottom+6 算，会自动跟着，不用改。 */
+html.ds-island-top #ds-island {
+  height: 28px;
+  min-width: 96px;
+  max-width: 232px;
+  padding: 0 14px 0 12px;
+  gap: 7px;
+  font-size: 11px;
+}
+html.ds-island-top #ds-island.dsi-idle { padding: 0 16px; min-width: 96px; }
+html.ds-island-top #ds-island .dsi-orb { width: 6px; height: 6px; }
+html.ds-island-top #ds-island .dsi-timer { font-size: 9.5px; }
+/* 岛变高后主区下边距同步，避免压住首条消息 */
+html.ds-island-top .main { padding-top: 38px; }
+.ds-island-dock { top: 4px; }
+
+/* 岛本体与卡片也压成黑，保留一圈亮边和细高光 */
+#ds-island {
+  background: #000;
+  border-color: rgba(255, 255, 255, .16);
+  color: #e9eef8;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .6), inset 0 1px rgba(255, 255, 255, .07);
+}
+#ds-island.dsi-pressing { background: #0a0a0a; }
+#ds-island-card { background: #000; border-color: rgba(255, 255, 255, .16); }
+#ds-island-card .dsi-tools { border-top-color: rgba(255, 255, 255, .1); }
+#ds-island-card .dsi-track { background: rgba(255, 255, 255, .12); }

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "note": "模块清单：增删模块只改这里，无需改内核源码。type 决定挂载顺序 core→service→route→ui。",
+  "modules": [
+    {
+      "name": "store",
+      "file": "./plugins/store.js",
+      "enabled": true
+    },
+    {
+      "name": "auth",
+      "file": "./plugins/auth.js",
+      "enabled": true
+    },
+    {
+      "name": "deepseek",
+      "file": "./plugins/deepseek.js",
+      "enabled": true
+    },
+    {
+      "name": "modules-admin",
+      "file": "./plugins/modules-admin.js",
+      "enabled": true
+    },
+    {
+      "name": "models",
+      "file": "./plugins/models.js",
+      "enabled": true
+    },
+    {
+      "name": "chat",
+      "file": "./plugins/chat.js",
+      "enabled": true
+    },
+    {
+      "name": "compress",
+      "file": "./plugins/compress.js",
+      "enabled": true
+    },
+    {
+      "name": "conversations",
+      "file": "./plugins/conversations.js",
+      "enabled": true
+    },
+    {
+      "name": "draw",
+      "file": "./plugins/draw.js",
+      "enabled": true
+    },
+    {
+      "name": "balance",
+      "file": "./plugins/balance.js",
+      "enabled": true
+    },
+    {
+      "name": "suggestions",
+      "file": "./plugins/suggestions.js",
+      "enabled": true
+    },
+    {
+      "name": "sandbox",
+      "file": "./plugins/sandbox.js",
+      "enabled": true
+    },
+    {
+      "name": "python-sandbox",
+      "file": "./plugins/python-sandbox.js",
+      "enabled": true
+    },
+    {
+      "name": "asr",
+      "file": "./plugins/asr.js",
+      "enabled": true
+    },
+    {
+      "name": "face",
+      "file": "./plugins/face.js",
+      "enabled": true
+    },
+    {
+      "name": "webauthn",
+      "file": "./plugins/webauthn.js",
+      "enabled": true
+    },
+    {
+      "name": "boot-splash",
+      "file": "./plugins/boot-splash.js",
+      "enabled": true
+    },
+    {
+      "name": "apk-mcp",
+      "file": "./plugins/apk-mcp.js",
+      "enabled": true
+    },
+    {
+      "name": "dsh-plugins",
+      "file": "./plugins/dsh-plugins.js",
+      "enabled": true
+    },
+    {
+      "name": "static",
+      "file": "./plugins/static.js",
+      "enabled": true
+    }
+  ]
+}

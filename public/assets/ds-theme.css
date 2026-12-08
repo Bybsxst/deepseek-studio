@@ -1,0 +1,1567 @@
+/* =============================================================================
+ * DeepSeek Studio · 主题层 v5（2026-11-24）
+ *
+ * 只做视觉重构，不动任何功能与 DOM 结构：
+ *   1. 重定义设计令牌（配色 / 圆角 / 阴影 / 字体）
+ *   2. 重塑应用外壳：背景、侧栏、顶栏、消息流、输入区
+ *   3. 统一组件质感：气泡、代码块、芯片、开关、弹窗、焦点态
+ *   4. 移动端与降级动效
+ *
+ * 选择器统一加 `html body` 前缀提高优先级，保证压过打包产物里的单类规则，
+ * 不依赖样式表加载顺序。
+ * ========================================================================== */
+
+html:root {
+  /* ---- 配色：中性冷灰底 + 靛蓝主色 ---- */
+  --bg-deep: #080a0f;
+  --ink: #e9edf6;
+  --ink-dim: #a9b4c6;
+  --ink-faint: #6f7a8c;
+  --accent: #7b8cff;
+  --accent-2: #35d0c0;
+  --accent-warm: #f0b26b;
+  --danger: #f87171;
+  --ok: #4ade80;
+
+  /* ---- 自带令牌 ---- */
+  --ds-line: rgba(255, 255, 255, 0.075);
+  --ds-line-strong: rgba(255, 255, 255, 0.13);
+  --ds-panel: rgba(17, 21, 29, 0.82);
+  --ds-panel-solid: #11151d;
+  --ds-raise: rgba(255, 255, 255, 0.045);
+  --ds-raise-hover: rgba(255, 255, 255, 0.075);
+  --ds-radius: 14px;
+  --ds-radius-sm: 10px;
+  --ds-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+  --ds-shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.3);
+  --ds-accent-soft: rgba(123, 140, 255, 0.14);
+  --ds-accent-line: rgba(123, 140, 255, 0.3);
+
+  /* ---- 覆盖打包令牌 ---- */
+  --glass-radius: 16px;
+  --frost-blur: 18px;
+  --tint-opacity: 0.05;
+  --outer-shadow-blur: 20px;
+  --shadow-blur: 6px;
+  /* 标题字改用无衬线，和正文同一套字形，整体更“产品化” */
+  --font-display: "PingFang SC", "HarmonyOS Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "PingFang SC", "HarmonyOS Sans SC", "Source Han Sans SC",
+    "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+}
+
+/* ------------------------------------------------------------------ 外壳 */
+html body {
+  background: var(--bg-deep);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 背景：两团极淡的色晕，替代原先高饱和的液态玻璃背景 */
+html body .app {
+  padding: 10px;
+  gap: 10px;
+  background:
+    radial-gradient(1100px 560px at 12% -12%, rgba(123, 140, 255, 0.1), transparent 62%),
+    radial-gradient(900px 520px at 100% -6%, rgba(53, 208, 192, 0.055), transparent 58%),
+    var(--bg-deep);
+}
+
+html body .backdrop-fx { opacity: 0.55; }
+
+/* --------------------------------------------------------------- 侧栏 */
+html body .sidebar {
+  border: 1px solid var(--ds-line);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(16, 19, 26, 0.92), rgba(10, 12, 17, 0.92));
+  box-shadow: var(--ds-shadow-sm);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+}
+
+@media (min-width: 861px) {
+  html body .sidebar { width: 272px; }
+}
+
+html body .brand { gap: 10px; padding: 2px 4px 4px; }
+
+html body .brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(140deg, rgba(123, 140, 255, 0.9), rgba(53, 208, 192, 0.72));
+  box-shadow: 0 6px 18px rgba(123, 140, 255, 0.28);
+}
+
+html body .brand-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: #f2f5fb;
+}
+
+html body .brand-thin { font-weight: 400; color: var(--ink-dim); }
+
+html body .new-chat {
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--ds-accent-line);
+  background: linear-gradient(180deg, rgba(123, 140, 255, 0.2), rgba(123, 140, 255, 0.1));
+  color: #eef1ff;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.18s var(--ease-smooth), border-color 0.18s, transform 0.18s;
+}
+
+html body .new-chat:hover {
+  background: linear-gradient(180deg, rgba(123, 140, 255, 0.28), rgba(123, 140, 255, 0.14));
+  border-color: rgba(123, 140, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+html body .convo-list { padding: 7px 2px 4px; }
+
+html body .convo-item {
+  position: relative;
+  margin: 2px 6px;
+  padding: 9px 11px;
+  border-radius: var(--ds-radius-sm);
+  border: 1px solid transparent;
+  color: var(--ink-dim);
+  font-size: 13px;
+  transition: background 0.16s var(--ease-smooth), color 0.16s, border-color 0.16s;
+}
+
+html body .convo-item:hover {
+  background: var(--ds-raise);
+  color: var(--ink);
+}
+
+html body .convo-item.active {
+  background: var(--ds-accent-soft);
+  border-color: var(--ds-accent-line);
+  color: #f0f3ff;
+  font-weight: 550;
+}
+
+html body .convo-item.active::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 3px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+}
+
+html body .convo-del { border-radius: 6px; }
+html body .convo-del:hover { color: var(--danger); background: rgba(248, 113, 113, 0.12); }
+
+html body .sidebar-bottom { border-top: 1px solid var(--ds-line); padding: 10px 10px 12px; }
+html body .powered { color: var(--ink-faint); font-size: 10.5px; letter-spacing: 0.4px; }
+
+/* --------------------------------------------------------------- 顶栏 */
+html body .topbar {
+  padding: 7px 10px;
+  gap: 10px;
+  border: 1px solid var(--ds-line);
+  border-radius: 14px;
+  background: rgba(16, 19, 26, 0.72);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+
+html body .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--ink-dim);
+  background: transparent;
+  transition: background 0.16s, color 0.16s;
+}
+
+html body .icon-btn:hover { background: var(--ds-raise); color: var(--ink); }
+
+html body .select-wrap {
+  padding: 4px 8px 4px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+html body .ctl-label { font-size: 11px; letter-spacing: 0.6px; color: var(--ink-faint); }
+
+html body .select-wrap select {
+  font-size: 12.5px;
+  padding: 6px 26px 6px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--ink);
+}
+
+html body .select-wrap select:hover { border-color: var(--ds-line-strong); }
+html body .select-wrap select:focus { box-shadow: 0 0 0 3px rgba(123, 140, 255, 0.18); border-color: var(--ds-accent-line); }
+
+html body .net-toggle {
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-dim);
+}
+
+html body .net-toggle:not(.on):hover { background: var(--ds-raise); }
+html body .net-toggle.on {
+  color: #d8fff9;
+  background: linear-gradient(160deg, rgba(53, 208, 192, 0.18), rgba(53, 208, 192, 0.07));
+  border: 1px solid rgba(53, 208, 192, 0.4);
+  box-shadow: inset 0 0 6px -2px rgba(53, 208, 192, 0.55);
+}
+
+html body .ghost-btn {
+  border-radius: 10px;
+  background: var(--ds-raise);
+  color: var(--ink-dim);
+  font-size: 12.5px;
+}
+
+html body .ghost-btn:hover:not(:disabled) { background: var(--ds-raise-hover); color: var(--ink); }
+
+/* ------------------------------------------------------------- 设置面板 */
+html body .settings-panel {
+  border: 1px solid var(--ds-line);
+  border-radius: 16px;
+  background: rgba(17, 21, 29, 0.86);
+  box-shadow: var(--ds-shadow-sm);
+  padding: 14px 18px;
+}
+
+html body .settings-row { font-size: 13px; color: var(--ink-dim); }
+html body .settings-row input[type="range"] { accent-color: var(--accent); }
+html body .settings-row b { color: var(--ink); font-weight: 600; }
+html body .settings-hint { color: var(--ink-faint); font-size: 11.5px; line-height: 1.7; }
+html body .settings-group { color: var(--ink); font-weight: 600; font-size: 12.5px; letter-spacing: 0.3px; }
+html body .settings-sep { background: linear-gradient(90deg, transparent, var(--ds-line-strong), transparent); }
+
+/* --------------------------------------------------------------- 消息流 */
+html body .chat-scroll { scroll-behavior: auto; }
+
+html body .messages {
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 26px 20px 48px;
+}
+
+html body .msg { margin-bottom: 26px; }
+
+html body .assistant-row { gap: 12px; }
+
+html body .avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(140deg, rgba(123, 140, 255, 0.92), rgba(53, 208, 192, 0.75));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  margin-top: 2px;
+}
+
+html body .avatar .glyph { font-size: 14px; }
+
+html body .assistant-content {
+  padding: 13px 16px;
+  border-radius: 4px 14px 14px 14px;
+  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.032);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-size: 14.5px;
+  line-height: 1.78;
+}
+
+html body .msg-user { justify-content: flex-end; }
+
+html body .user-bubble {
+  max-width: 76%;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  border: 1px solid var(--ds-accent-line);
+  background: linear-gradient(160deg, rgba(123, 140, 255, 0.2), rgba(123, 140, 255, 0.09));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26);
+  color: #f4f6ff;
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+html body .user-text { white-space: pre-wrap; word-break: break-word; }
+
+html body .msg-meta {
+  margin: 8px 0 0 42px;
+  font-size: 11px;
+  color: var(--ink-faint);
+  gap: 6px;
+}
+
+html body .meta-badge {
+  border-radius: 999px;
+  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 1px 8px;
+  font-size: 10.5px;
+}
+
+html body .copy-text { border-radius: 6px; padding: 2px 6px; }
+html body .copy-text:hover { background: var(--ds-raise); color: var(--accent); }
+
+html body .msg-error {
+  border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  background: rgba(248, 113, 113, 0.08);
+  color: #fecaca;
+}
+
+/* 思考过程 / 搜索轨迹 / 通知条：统一成低调的次要卡片 */
+html body .reasoning {
+  margin: 0 0 10px 42px;
+  border: 1px solid rgba(53, 208, 192, 0.24);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(53, 208, 192, 0.075), rgba(53, 208, 192, 0.025));
+}
+
+html body .reasoning-head { padding: 8px 12px; font-size: 12px; color: #8ee9df; }
+html body .reasoning-body { font-size: 12.5px; line-height: 1.72; color: var(--ink-dim); border-top-color: rgba(53, 208, 192, 0.16); }
+
+html body .search-trace {
+  margin: 0 0 10px 42px;
+  border: 1px solid rgba(240, 178, 107, 0.26);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(240, 178, 107, 0.075), rgba(240, 178, 107, 0.02));
+}
+
+html body .search-srcs a {
+  border-radius: 999px;
+  border: 1px solid rgba(123, 140, 255, 0.3);
+  background: rgba(123, 140, 255, 0.09);
+  color: #aebcff;
+}
+
+html body .notice-chip {
+  margin: 0 0 10px 42px;
+  border-radius: 10px;
+  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink-dim);
+  font-size: 11.5px;
+}
+
+html body .usage-badge {
+  border-color: rgba(53, 208, 192, 0.28);
+  background: rgba(53, 208, 192, 0.08);
+  color: #9ef0e7;
+}
+
+/* --------------------------------------------------------------- 正文排版 */
+html body .markdown { font-size: 14.5px; line-height: 1.8; }
+html body .markdown p { margin: 0 0 12px; }
+html body .markdown h1,
+html body .markdown h2,
+html body .markdown h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+  color: #f4f7fd;
+  margin: 20px 0 10px;
+}
+html body .markdown h1 { font-size: 21px; }
+html body .markdown h2 { font-size: 18px; }
+html body .markdown h3 { font-size: 15.5px; }
+html body .markdown a { color: #9fb0ff; text-underline-offset: 3px; }
+html body .markdown blockquote {
+  border-left: 3px solid var(--ds-accent-line);
+  background: rgba(123, 140, 255, 0.07);
+  border-radius: 0 10px 10px 0;
+  color: var(--ink-dim);
+}
+html body .markdown th { background: rgba(255, 255, 255, 0.05); }
+html body .markdown th,
+html body .markdown td { border-color: var(--ds-line); }
+html body .inline-code {
+  background: rgba(123, 140, 255, 0.12);
+  border: 1px solid rgba(123, 140, 255, 0.2);
+  color: #bfc9ff;
+  border-radius: 5px;
+}
+
+/* --------------------------------------------------------------- 代码块 */
+html body .code-block {
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #0b0e14;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.03);
+  margin: 14px 0;
+}
+
+html body .code-head {
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--ds-line);
+}
+
+html body .code-lang {
+  font-size: 10.5px;
+  letter-spacing: 0.8px;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+}
+
+html body .copy-btn,
+html body .ds-wrap-btn {
+  border-radius: 7px;
+  border: 1px solid var(--ds-line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-dim);
+  font-size: 10.5px;
+  padding: 3px 9px;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+html body .copy-btn:hover,
+html body .ds-wrap-btn:hover {
+  background: rgba(123, 140, 255, 0.12);
+  border-color: var(--ds-accent-line);
+  color: #cdd5ff;
+}
+
+html body .copy-btn.on,
+html body .ds-wrap-btn.on {
+  border-color: var(--ds-accent-line);
+  background: rgba(123, 140, 255, 0.16);
+  color: #dbe2ff;
+}
+
+html body .code-block pre { padding: 13px 15px; }
+html body .code-block code { font-size: 12.8px; line-height: 1.68; color: #cfd9ee; }
+
+/* --------------------------------------------------------------- 输入区 */
+html body .composer { padding: 0 2px 4px; }
+
+html body .composer-inner {
+  padding: 10px 12px;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: 16px;
+  background: rgba(18, 22, 30, 0.9);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+
+html body .composer-inner:focus-within {
+  border-color: var(--ds-accent-line);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36), 0 0 0 3px rgba(123, 140, 255, 0.16);
+}
+
+html body .composer-input {
+  font-size: 14.5px;
+  line-height: 1.65;
+  padding: 6px 2px;
+  color: var(--ink);
+}
+
+html body .composer-input::placeholder { color: var(--ink-faint); }
+
+html body .attach-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--ink-dim);
+  transition: background 0.16s, color 0.16s;
+}
+
+html body .attach-btn:hover:not(:disabled) { background: var(--ds-raise); color: var(--ink); }
+
+html body .send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #7b8cff, #5a6bf0);
+  box-shadow: 0 6px 18px rgba(123, 140, 255, 0.3);
+  transition: transform 0.18s var(--ease-smooth), box-shadow 0.18s, filter 0.18s;
+}
+
+html body .send-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(123, 140, 255, 0.42);
+}
+
+html body .send-btn:disabled { opacity: 0.32; box-shadow: none; }
+html body .send-btn.stop { background: linear-gradient(135deg, #e05c5c, #b93d3d); box-shadow: 0 6px 18px rgba(224, 92, 92, 0.26); }
+
+html body .composer-foot { color: var(--ink-faint); font-size: 10.5px; letter-spacing: 0.2px; }
+
+/* --------------------------------------------------------------- 空状态 */
+html body .empty h1 {
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  background: linear-gradient(92deg, #f2f5ff 12%, #a9b6ff 58%, #7fe6db 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html body .empty-glyph {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 20px;
+  border-radius: 20px;
+  background: linear-gradient(140deg, rgba(123, 140, 255, 0.8), rgba(53, 208, 192, 0.6));
+  box-shadow: 0 18px 40px rgba(123, 140, 255, 0.24);
+}
+
+html body .empty-sub { color: var(--ink-dim); font-size: 13px; margin-bottom: 22px; }
+html body .empty-sub b { color: #b9c4ff; font-weight: 600; }
+
+html body .suggestions { gap: 10px; max-width: 760px; }
+
+html body .suggestion {
+  padding: 13px 15px;
+  border: 1px solid var(--ds-line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.032);
+  transition: transform 0.18s var(--ease-smooth), border-color 0.18s, background 0.18s;
+}
+
+html body .suggestion:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--ds-accent-line);
+  background: rgba(123, 140, 255, 0.07);
+}
+
+html body .sug-title { font-size: 13px; color: var(--ink); }
+html body .sug-prompt { color: var(--ink-faint); }
+html body .sug-icon { color: #8ea0ff; }
+
+/* --------------------------------------------------------------- 通用芯片 */
+html body .glass-chip { border-radius: 10px; }
+
+/* --------------------------------------------------------------- 弹窗/门禁 */
+html body .gate-card {
+  border: 1px solid var(--ds-line-strong);
+  border-radius: 20px;
+  background: rgba(17, 21, 29, 0.92);
+  box-shadow: var(--ds-shadow);
+}
+
+html body .gate-title { font-family: var(--font-display); letter-spacing: -0.01em; }
+html body .gate-input-wrap { border-radius: 14px; }
+html body .gate-orb { box-shadow: 0 10px 28px rgba(123, 140, 255, 0.3); }
+
+/* --------------------------------------------------------------- 滚动条 */
+html body ::-webkit-scrollbar { width: 8px; height: 8px; }
+html body ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.13);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+html body ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); background-clip: content-box; }
+
+/* --------------------------------------------------------------- 焦点态 */
+html body :focus-visible {
+  outline: 2px solid rgba(123, 140, 255, 0.7);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* --------------------------------------------------------------- 移动端 */
+@media (max-width: 860px) {
+  html body .app { padding: 6px; gap: 6px; }
+  html body .sidebar { border-radius: 16px; }
+  html body .messages { padding: 18px 10px 34px; }
+  html body .assistant-content { border-radius: 12px; }
+  html body .user-bubble { max-width: 88%; border-radius: 13px 13px 4px 13px; }
+  html body .reasoning,
+  html body .search-trace,
+  html body .notice-chip,
+  html body .msg-meta { margin-left: 0; }
+  html body .composer-inner { border-radius: 14px; }
+}
+
+/* 尊重系统减弱动效设置 */
+@media (prefers-reduced-motion: reduce) {
+  html body .suggestion:hover:not(:disabled),
+  html body .new-chat:hover,
+  html body .send-btn:hover:not(:disabled) { transform: none; }
+}
+
+/* =============================================================================
+ * 浅色主题（html[data-ds-theme="light"]）
+ *
+ * 打包产物的配色是写死的深色，这里用更高优先级覆盖：
+ * 令牌层面换色 + 逐个组件重定义背景/描边/阴影。
+ * ========================================================================== */
+
+/* ---- 主题切换按钮 ---- */
+html body .ds-theme-toggle {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ds-line);
+  border-radius: 10px;
+  background: var(--ds-raise);
+  color: var(--ink-dim);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, transform 0.16s;
+}
+
+html body .ds-theme-toggle:hover {
+  background: var(--ds-raise-hover);
+  color: var(--ink);
+  border-color: var(--ds-line-strong);
+  transform: translateY(-1px);
+}
+
+html body .ds-theme-toggle svg { width: 16px; height: 16px; display: block; }
+
+/* ------------------------------------------------------------------ 令牌 */
+html[data-ds-theme="light"] {
+  color-scheme: light;
+  --bg-deep: #f4f6fa;
+  --ink: #131822;
+  --ink-dim: #4d5666;
+  --ink-faint: #7b8496;
+  --accent: #4f61e8;
+  --accent-2: #0d9488;
+  --accent-warm: #b45309;
+  --danger: #dc2626;
+  --ok: #16a34a;
+
+  --ds-line: rgba(17, 24, 39, 0.1);
+  --ds-line-strong: rgba(17, 24, 39, 0.16);
+  --ds-panel: rgba(255, 255, 255, 0.86);
+  --ds-panel-solid: #ffffff;
+  --ds-raise: rgba(17, 24, 39, 0.04);
+  --ds-raise-hover: rgba(17, 24, 39, 0.07);
+  --ds-shadow: 0 18px 44px rgba(23, 32, 58, 0.12);
+  --ds-shadow-sm: 0 8px 22px rgba(23, 32, 58, 0.08);
+  --ds-accent-soft: rgba(79, 97, 232, 0.09);
+  --ds-accent-line: rgba(79, 97, 232, 0.28);
+}
+
+/* ------------------------------------------------------------------ 外壳 */
+html[data-ds-theme="light"] body {
+  background: var(--bg-deep);
+  color: var(--ink);
+}
+
+html[data-ds-theme="light"] body .app {
+  background:
+    radial-gradient(1100px 560px at 12% -12%, rgba(79, 97, 232, 0.08), transparent 62%),
+    radial-gradient(900px 520px at 100% -6%, rgba(13, 148, 136, 0.05), transparent 58%),
+    var(--bg-deep);
+}
+
+html[data-ds-theme="light"] body .backdrop-fx { display: none; }
+
+/* --------------------------------------------------------------- 侧栏 */
+html[data-ds-theme="light"] body .sidebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(249, 250, 253, 0.97));
+  border-color: var(--ds-line);
+  box-shadow: var(--ds-shadow-sm);
+}
+
+html[data-ds-theme="light"] body .brand-name { color: #111827; }
+html[data-ds-theme="light"] body .brand-thin { color: var(--ink-dim); }
+html[data-ds-theme="light"] body .brand-mark {
+  background: linear-gradient(140deg, #5a6cf0, #14b8a6);
+  box-shadow: 0 6px 16px rgba(79, 97, 232, 0.25);
+}
+
+html[data-ds-theme="light"] body .new-chat {
+  background: linear-gradient(180deg, rgba(79, 97, 232, 0.12), rgba(79, 97, 232, 0.06));
+  border-color: rgba(79, 97, 232, 0.3);
+  color: #26306f;
+}
+
+html[data-ds-theme="light"] body .new-chat:hover {
+  background: linear-gradient(180deg, rgba(79, 97, 232, 0.18), rgba(79, 97, 232, 0.09));
+  border-color: rgba(79, 97, 232, 0.45);
+}
+
+html[data-ds-theme="light"] body .convo-item { color: #414b5e; }
+html[data-ds-theme="light"] body .convo-item:hover { background: rgba(17, 24, 39, 0.05); color: #111827; }
+html[data-ds-theme="light"] body .convo-item.active {
+  background: rgba(79, 97, 232, 0.1);
+  border-color: rgba(79, 97, 232, 0.26);
+  color: #1d2560;
+}
+
+html[data-ds-theme="light"] body .convo-del:hover { color: var(--danger); background: rgba(220, 38, 38, 0.09); }
+html[data-ds-theme="light"] body .sidebar-bottom { border-top-color: var(--ds-line); }
+
+/* --------------------------------------------------------------- 顶栏 */
+html[data-ds-theme="light"] body .topbar {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: var(--ds-line);
+  box-shadow: 0 6px 18px rgba(23, 32, 58, 0.05);
+}
+
+html[data-ds-theme="light"] body .icon-btn { color: var(--ink-dim); }
+html[data-ds-theme="light"] body .icon-btn:hover { background: rgba(17, 24, 39, 0.05); color: #111827; }
+
+html[data-ds-theme="light"] body .select-wrap {
+  background: #ffffff;
+  border-color: var(--ds-line);
+}
+
+html[data-ds-theme="light"] body .select-wrap select { color: #1b2130; }
+html[data-ds-theme="light"] body .select-wrap select option { background: #ffffff; color: #1b2130; }
+
+html[data-ds-theme="light"] body .net-toggle { color: var(--ink-dim); }
+html[data-ds-theme="light"] body .net-toggle:not(.on):hover { background: rgba(17, 24, 39, 0.05); }
+html[data-ds-theme="light"] body .net-toggle.on {
+  color: #0b5f57;
+  background: linear-gradient(160deg, rgba(13, 148, 136, 0.14), rgba(13, 148, 136, 0.05));
+  border-color: rgba(13, 148, 136, 0.32);
+  box-shadow: inset 0 0 6px -2px rgba(13, 148, 136, 0.4);
+}
+
+html[data-ds-theme="light"] body .ghost-btn { background: rgba(17, 24, 39, 0.04); color: #414b5e; }
+html[data-ds-theme="light"] body .ghost-btn:hover:not(:disabled) { background: rgba(17, 24, 39, 0.08); color: #111827; }
+
+/* ------------------------------------------------------------- 设置面板 */
+html[data-ds-theme="light"] body .settings-panel {
+  background: #ffffff;
+  border-color: var(--ds-line);
+  box-shadow: var(--ds-shadow-sm);
+}
+
+/* --------------------------------------------------------------- 消息流 */
+html[data-ds-theme="light"] body .assistant-content {
+  background: #ffffff;
+  border-color: var(--ds-line);
+  box-shadow: 0 1px 2px rgba(23, 32, 58, 0.04), 0 8px 24px rgba(23, 32, 58, 0.05);
+  color: #1a2030;
+}
+
+html[data-ds-theme="light"] body .user-bubble {
+  background: linear-gradient(160deg, rgba(79, 97, 232, 0.14), rgba(79, 97, 232, 0.07));
+  border-color: rgba(79, 97, 232, 0.24);
+  box-shadow: 0 6px 18px rgba(23, 32, 58, 0.08);
+  color: #1b2140;
+}
+
+html[data-ds-theme="light"] body .msg-meta { color: var(--ink-faint); }
+html[data-ds-theme="light"] body .meta-badge { background: rgba(17, 24, 39, 0.04); border-color: var(--ds-line); }
+html[data-ds-theme="light"] body .copy-text:hover { background: rgba(17, 24, 39, 0.06); color: var(--accent); }
+
+html[data-ds-theme="light"] body .msg-error {
+  border-color: rgba(220, 38, 38, 0.3);
+  background: rgba(220, 38, 38, 0.06);
+  color: #b91c1c;
+}
+
+html[data-ds-theme="light"] body .reasoning {
+  border-color: rgba(13, 148, 136, 0.22);
+  background: linear-gradient(160deg, rgba(13, 148, 136, 0.07), rgba(13, 148, 136, 0.02));
+}
+html[data-ds-theme="light"] body .reasoning-head { color: #0f766e; }
+html[data-ds-theme="light"] body .reasoning-body { color: #47516b; border-top-color: rgba(13, 148, 136, 0.16); }
+
+html[data-ds-theme="light"] body .search-trace {
+  border-color: rgba(180, 83, 9, 0.22);
+  background: linear-gradient(160deg, rgba(180, 83, 9, 0.07), rgba(180, 83, 9, 0.02));
+}
+html[data-ds-theme="light"] body .search-srcs a {
+  border-color: rgba(79, 97, 232, 0.28);
+  background: rgba(79, 97, 232, 0.08);
+  color: #3b47c7;
+}
+
+html[data-ds-theme="light"] body .notice-chip {
+  border-color: var(--ds-line);
+  background: rgba(17, 24, 39, 0.04);
+  color: #47516b;
+}
+html[data-ds-theme="light"] body .usage-badge {
+  border-color: rgba(13, 148, 136, 0.26);
+  background: rgba(13, 148, 136, 0.08);
+  color: #0f766e;
+}
+
+/* --------------------------------------------------------------- 排版 */
+html[data-ds-theme="light"] body .markdown { color: #1a2030; }
+html[data-ds-theme="light"] body .markdown h1,
+html[data-ds-theme="light"] body .markdown h2,
+html[data-ds-theme="light"] body .markdown h3 { color: #0f172a; }
+html[data-ds-theme="light"] body .markdown a { color: #3b47c7; }
+html[data-ds-theme="light"] body .markdown blockquote {
+  background: rgba(79, 97, 232, 0.06);
+  border-left-color: rgba(79, 97, 232, 0.5);
+  color: #3f4a63;
+}
+html[data-ds-theme="light"] body .markdown th { background: rgba(17, 24, 39, 0.04); }
+html[data-ds-theme="light"] body .markdown th,
+html[data-ds-theme="light"] body .markdown td { border-color: rgba(17, 24, 39, 0.12); }
+html[data-ds-theme="light"] body .inline-code {
+  background: rgba(79, 97, 232, 0.09);
+  border-color: rgba(79, 97, 232, 0.18);
+  color: #3b47c7;
+}
+
+/* --------------------------------------------------------------- 代码块 */
+html[data-ds-theme="light"] body .code-block {
+  background: #f8f9fc;
+  border-color: var(--ds-line);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.8);
+}
+html[data-ds-theme="light"] body .code-head {
+  background: rgba(17, 24, 39, 0.035);
+  border-bottom-color: rgba(17, 24, 39, 0.08);
+}
+html[data-ds-theme="light"] body .code-lang { color: #7b8496; }
+html[data-ds-theme="light"] body .code-block code { color: #1f2937; }
+html[data-ds-theme="light"] body .copy-btn,
+html[data-ds-theme="light"] body .ds-wrap-btn {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.12);
+  color: #47516b;
+}
+html[data-ds-theme="light"] body .copy-btn:hover,
+html[data-ds-theme="light"] body .ds-wrap-btn:hover {
+  background: rgba(79, 97, 232, 0.08);
+  border-color: rgba(79, 97, 232, 0.3);
+  color: #3b47c7;
+}
+
+/* --------------------------------------------------------------- 输入区 */
+html[data-ds-theme="light"] body .composer-inner {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.12);
+  box-shadow: 0 10px 28px rgba(23, 32, 58, 0.08);
+}
+html[data-ds-theme="light"] body .composer-inner:focus-within {
+  border-color: rgba(79, 97, 232, 0.4);
+  box-shadow: 0 10px 28px rgba(23, 32, 58, 0.08), 0 0 0 3px rgba(79, 97, 232, 0.14);
+}
+html[data-ds-theme="light"] body .composer-input { color: #131822; }
+html[data-ds-theme="light"] body .composer-input::placeholder { color: #98a1b2; }
+html[data-ds-theme="light"] body .attach-btn { color: #5b6479; }
+html[data-ds-theme="light"] body .attach-btn:hover:not(:disabled) { background: rgba(17, 24, 39, 0.05); color: #131822; }
+html[data-ds-theme="light"] body .composer-foot { color: #8b95a7; }
+
+/* --------------------------------------------------------------- 空状态 */
+html[data-ds-theme="light"] body .empty h1 {
+  background: linear-gradient(92deg, #1b2240 8%, #4b54c9 55%, #0f766e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+html[data-ds-theme="light"] body .empty-sub { color: #4d5666; }
+html[data-ds-theme="light"] body .empty-sub b { color: #3b47c7; }
+html[data-ds-theme="light"] body .suggestion {
+  background: #ffffff;
+  border-color: var(--ds-line);
+  box-shadow: 0 1px 2px rgba(23, 32, 58, 0.04);
+}
+html[data-ds-theme="light"] body .suggestion:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: rgba(79, 97, 232, 0.34);
+  box-shadow: 0 10px 26px rgba(23, 32, 58, 0.1);
+}
+html[data-ds-theme="light"] body .sug-title { color: #131822; }
+html[data-ds-theme="light"] body .sug-prompt { color: #7b8496; }
+html[data-ds-theme="light"] body .sug-icon { color: #4f61e8; }
+
+/* --------------------------------------------------------------- 弹窗 */
+html[data-ds-theme="light"] body .gate-card {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--ds-line-strong);
+  box-shadow: var(--ds-shadow);
+}
+html[data-ds-theme="light"] body .gate-title { color: #131822; -webkit-text-fill-color: currentColor; background: none; }
+html[data-ds-theme="light"] body .gate-sub,
+html[data-ds-theme="light"] body .gate-foot { color: #4d5666; }
+
+/* --------------------------------------------------------------- 补丁层组件 */
+html[data-ds-theme="light"] body #ds-ask-card {
+  background: rgba(255, 255, 255, 0.98);
+  border-color: rgba(17, 24, 39, 0.13);
+  color: #1a2030;
+  box-shadow: 0 18px 50px rgba(23, 32, 58, 0.16), inset 0 1px 0 #fff;
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-qtitle { color: #111827; }
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-opt {
+  border-color: rgba(17, 24, 39, 0.12);
+  background: #ffffff;
+  color: #29304a;
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-opt:hover { background: rgba(79, 97, 232, 0.07); border-color: rgba(79, 97, 232, 0.3); }
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-opt.on {
+  background: rgba(79, 97, 232, 0.12);
+  border-color: rgba(79, 97, 232, 0.45);
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-key { background: rgba(17, 24, 39, 0.07); color: #29304a; }
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-opt.on .ds-ask-key { background: #4f61e8; color: #fff; }
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-text {
+  background: #f8f9fc;
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #131822;
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-btn { color: #47516b; border-color: rgba(17, 24, 39, 0.14); }
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-btn.primary { background: #4f61e8; border-color: #4f61e8; color: #fff; }
+
+html[data-ds-theme="light"] body .ds-kbd-card {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.12);
+  color: #1a2030;
+  box-shadow: 0 30px 70px rgba(23, 32, 58, 0.22);
+}
+html[data-ds-theme="light"] body .ds-kbd-card h3 { color: #111827; }
+html[data-ds-theme="light"] body .ds-kbd-card p { color: #6b7488; }
+html[data-ds-theme="light"] body .ds-kbd-row { color: #3f4a63; border-top-color: rgba(17, 24, 39, 0.08); }
+html[data-ds-theme="light"] body .ds-kbd-row kbd {
+  color: #29304a;
+  background: #f4f6fa;
+  border-color: rgba(17, 24, 39, 0.14);
+}
+html[data-ds-theme="light"] body .ds-kbd-mask { background: rgba(23, 32, 58, 0.32); }
+html[data-ds-theme="light"] body .ds-kbd-foot button {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #29304a;
+}
+
+html[data-ds-theme="light"] body .ds-convo-search input {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.12);
+  color: #131822;
+}
+html[data-ds-theme="light"] body .ds-convo-search input::placeholder { color: #98a1b2; }
+html[data-ds-theme="light"] body #ds-convo-search .ds-cs-ico { color: #7b8496; }
+html[data-ds-theme="light"] body #ds-convo-search .ds-cs-clear { color: #7b8496; }
+html[data-ds-theme="light"] body #ds-convo-search .ds-cs-clear:hover { color: #131822; background: rgba(17, 24, 39, 0.06); }
+html[data-ds-theme="light"] body #ds-convo-empty { color: #8b95a7; }
+
+html[data-ds-theme="light"] body .ds-edit-btn {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #3f4a63;
+  box-shadow: 0 4px 12px rgba(23, 32, 58, 0.1);
+}
+html[data-ds-theme="light"] body .ds-export-btn {
+  background: rgba(17, 24, 39, 0.03);
+  border-color: rgba(17, 24, 39, 0.1);
+  color: #4d5666;
+}
+html[data-ds-theme="light"] body .ds-export-btn:hover { color: #111827; border-color: rgba(17, 24, 39, 0.2); background: rgba(17, 24, 39, 0.06); }
+html[data-ds-theme="light"] body .ds-convo-empty { color: #8b95a7; }
+
+html[data-ds-theme="light"] body .ds-greet { color: #4d5666; }
+html[data-ds-theme="light"] body .ds-greet b { color: #111827; }
+html[data-ds-theme="light"] body .ds-greet kbd { color: #29304a; background: #eef1f7; border-color: rgba(17, 24, 39, 0.14); }
+html[data-ds-theme="light"] body .ds-greet .ds-greet-hint { color: #8b95a7; }
+
+html[data-ds-theme="light"] body #ds-scroll-bottom {
+  background: #ffffff;
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #3f4a63;
+  box-shadow: 0 8px 22px rgba(23, 32, 58, 0.12);
+}
+
+html[data-ds-theme="light"] body .ds-work-chip {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #47516b;
+}
+html[data-ds-theme="light"] body .ds-work-chip:hover { color: #111827; border-color: rgba(17, 24, 39, 0.24); }
+
+html[data-ds-theme="light"] body .ds-mod-row:hover { background: rgba(17, 24, 39, 0.04); }
+html[data-ds-theme="light"] body .ds-mod-name { color: #131822; }
+html[data-ds-theme="light"] body .ds-mod-desc { color: #6b7488; }
+html[data-ds-theme="light"] body .ds-mod-tags span { background: rgba(17, 24, 39, 0.05); color: #4d5666; border-color: rgba(17, 24, 39, 0.08); }
+html[data-ds-theme="light"] body .ds-switch { background: rgba(17, 24, 39, 0.16); border-color: rgba(17, 24, 39, 0.12); }
+html[data-ds-theme="light"] body .ds-switch.on { background: rgba(79, 97, 232, 0.85); border-color: rgba(79, 97, 232, 0.9); }
+
+/* 滚动条与焦点 */
+html[data-ds-theme="light"] body ::-webkit-scrollbar-thumb { background: rgba(17, 24, 39, 0.18); background-clip: content-box; }
+html[data-ds-theme="light"] body ::-webkit-scrollbar-thumb:hover { background: rgba(17, 24, 39, 0.3); background-clip: content-box; }
+html[data-ds-theme="light"] body :focus-visible { outline-color: rgba(79, 97, 232, 0.65); }
+
+@media (prefers-color-scheme: light) {
+  /* 首屏脚本会把系统偏好写进 data-ds-theme，这里只兜底无 JS 场景 */
+  html:not([data-ds-theme]) { color-scheme: light; }
+}
+
+/* ---- 主题切换动画：View Transitions 圆形擦除 + 不支持时的颜色过渡 ---- */
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+
+/* 主题切换的补间只给容器级元素，原来这条挂在 `*` 上：
+   一次切换要给整棵 DOM（聊天记录几百个节点）建过渡，还是 4 个属性，
+   样式重算 + 过渡实例是那 0.3s 里最重的一步。真正的观感变化来自
+   大块底色，细枝末节的颜色跳变本来就看不见。 */
+html.ds-theming,
+html.ds-theming body,
+html.ds-theming .app,
+html.ds-theming .topbar,
+html.ds-theming .sidebar,
+html.ds-theming .main,
+html.ds-theming .chat-scroll,
+html.ds-theming .composer,
+html.ds-theming .composer-inner,
+html.ds-theming .settings-panel,
+html.ds-theming .msg,
+html.ds-theming .user-bubble,
+html.ds-theming .convo-item,
+html.ds-theming .glass-panel,
+html.ds-theming .ds-island-dock,
+html.ds-theming #ds-island,
+html.ds-theming .ds-island-card {
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease !important;
+}
+
+
+/* 切换的这几百毫秒里关掉毛玻璃：backdrop-filter 要在每帧把下层重新取样模糊，
+   和圆形擦除叠在一起就是双重全屏合成。切换结束 ds-theming 被摘掉，自动恢复。 */
+html.ds-theming,
+html.ds-theming * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.ds-theming .glass-panel,
+html.ds-theming .composer-inner,
+html.ds-theming #ds-island,
+html.ds-theming .ds-island-card { box-shadow: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.ds-theming,
+  html.ds-theming * { transition: none !important; }
+}
+
+/* ================= 黑色化 + 灵动岛加宽 =================
+   深色主题下把"适当地方"压成纯黑：页面底、侧栏、输入区、设置面板、
+   卡片/用户气泡、代码块。浅色主题不受影响（统一加 html:not([data-ds-theme="light"])）。
+   边框保留 1px 亮线，否则全黑会糊成一片。 */
+html:not([data-ds-theme="light"]) body,
+html:not([data-ds-theme="light"]) body .app {
+  background: #000;
+}
+html:not([data-ds-theme="light"]) body .backdrop-fx { opacity: .18; }
+
+html:not([data-ds-theme="light"]) body .sidebar {
+  background: #000;
+  border-color: rgba(255, 255, 255, .1);
+  box-shadow: none;
+}
+html:not([data-ds-theme="light"]) body .sidebar-top,
+html:not([data-ds-theme="light"]) body .sidebar-bottom { background: transparent; }
+
+html:not([data-ds-theme="light"]) body .glass-panel,
+html:not([data-ds-theme="light"]) body .settings-panel,
+html:not([data-ds-theme="light"]) body .composer-inner,
+html:not([data-ds-theme="light"]) body .glass-chip {
+  background: #000;
+  border-color: rgba(255, 255, 255, .1);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset;
+}
+
+html:not([data-ds-theme="light"]) body .user-bubble {
+  background: #0a0a0a;
+  color: #e9eef8;
+  border-color: rgba(255, 255, 255, .12);
+}
+html:not([data-ds-theme="light"]) body .code-block { background: #000; }
+html:not([data-ds-theme="light"]) body .code-head { background: #0a0a0a; }
+html:not([data-ds-theme="light"]) body .select-wrap select,
+html:not([data-ds-theme="light"]) body .net-toggle,
+html:not([data-ds-theme="light"]) body .ghost-btn,
+html:not([data-ds-theme="light"]) body .icon-btn { background: #000; }
+
+@media (prefers-reduced-motion: reduce) { html:not([data-ds-theme="light"]) body .app { background: #000; } }
+
+/* ================================================================ 浅色：弹窗与浮层补齐
+ * 这一段专收散落在 index.html 内联样式、ds-perf.css 里的浮层组件，
+ * 它们的深色都是写死的字面值，没有走变量，所以只能逐个覆盖。
+ */
+
+/* ---- 人脸解锁弹窗 ---- */
+html[data-ds-theme="light"] .ds-face-modal { background: rgba(23, 32, 58, 0.42); }
+html[data-ds-theme="light"] .ds-face-shell {
+  background: linear-gradient(160deg, #ffffff, #f6f8fc);
+  color: #131822;
+  border-color: rgba(17, 24, 39, 0.12);
+  box-shadow: 0 28px 80px rgba(23, 32, 58, 0.22);
+}
+html[data-ds-theme="light"] .ds-face-title { color: #111827; }
+html[data-ds-theme="light"] .ds-face-sub,
+html[data-ds-theme="light"] .ds-face-msg { color: #6b7488; }
+html[data-ds-theme="light"] .ds-face-msg.err { color: #dc2626; }
+html[data-ds-theme="light"] .ds-face-msg.ok { color: #15803d; }
+html[data-ds-theme="light"] .ds-face-file-btn,
+html[data-ds-theme="light"] .ds-face-cancel {
+  background: rgba(17, 24, 39, 0.05);
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #29304a;
+}
+html[data-ds-theme="light"] .ds-face-cancel { color: #6b7488; }
+html[data-ds-theme="light"] .ds-face-file-btn:hover,
+html[data-ds-theme="light"] .ds-face-cancel:hover { background: rgba(17, 24, 39, 0.09); }
+html[data-ds-theme="light"] .ds-face-gate-btn {
+  background: rgba(79, 97, 232, 0.1);
+  border-color: rgba(79, 97, 232, 0.3);
+  color: #26306f;
+}
+html[data-ds-theme="light"] .ds-face-gate-btn:hover { background: rgba(79, 97, 232, 0.16); }
+html[data-ds-theme="light"] .ds-face-gate-btn::before { color: #4f61e8; }
+/* 摄像头画面本身保持深色，只把外框和文字调亮 */
+
+/* ---- 对话里的图片卡 / 灯箱 ---- */
+html[data-ds-theme="light"] .ds-image-card {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(17, 24, 39, 0.12);
+  box-shadow: 0 8px 22px rgba(23, 32, 58, 0.08);
+}
+html[data-ds-theme="light"] .ds-image-stage { background-color: #eef1f7; }
+html[data-ds-theme="light"] .ds-img-btn {
+  background: rgba(17, 24, 39, 0.05);
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #29304a;
+}
+html[data-ds-theme="light"] .ds-img-btn:hover {
+  background: rgba(17, 24, 39, 0.09);
+  border-color: rgba(17, 24, 39, 0.22);
+}
+html[data-ds-theme="light"] .ds-image-tip {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #29304a;
+}
+
+/* ---- 模块面板 / 设置面板里的小按钮 ---- */
+html[data-ds-theme="light"] .ds-mods-close,
+html[data-ds-theme="light"] .ds-min {
+  background: rgba(17, 24, 39, 0.05);
+  color: #5b636f;
+}
+html[data-ds-theme="light"] .ds-mods-close:hover,
+html[data-ds-theme="light"] .ds-min:hover { background: rgba(17, 24, 39, 0.1); color: #111827; }
+html[data-ds-theme="light"] .ds-mods-link {
+  background: rgba(17, 24, 39, 0.05);
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #47516b;
+}
+html[data-ds-theme="light"] .ds-mods-link:hover { color: #111827; border-color: rgba(79, 97, 232, 0.4); }
+html[data-ds-theme="light"] .ds-mods-link.ok { color: #4f61e8; border-color: rgba(79, 97, 232, 0.32); }
+
+/* ---- 顶栏芯片与状态开关的 on 态 ---- */
+html[data-ds-theme="light"] .ds-apk-chip {
+  color: #2f47b8;
+  border-color: rgba(79, 97, 232, 0.32);
+  background: rgba(79, 97, 232, 0.08);
+}
+html[data-ds-theme="light"] .ds-apk-chip:hover {
+  color: #1d2f86;
+  border-color: rgba(79, 97, 232, 0.5);
+  background: rgba(79, 97, 232, 0.14);
+}
+html[data-ds-theme="light"] .ds-ver-chip {
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #4d5666;
+}
+html[data-ds-theme="light"] .ds-ver-chip.on {
+  color: #5b21b6;
+  border-color: rgba(124, 58, 237, 0.45);
+  background: rgba(124, 58, 237, 0.1);
+}
+html[data-ds-theme="light"] .settings-row .ds-compact-switch.on,
+html[data-ds-theme="light"] .settings-row .ds-perf-switch.on,
+html[data-ds-theme="light"] .settings-row .ds-sug-switch.on {
+  color: #2f47b8;
+  border-color: rgba(79, 97, 232, 0.45);
+  background: rgba(79, 97, 232, 0.1);
+}
+html[data-ds-theme="light"] .ds-mic-btn.on {
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(220, 38, 38, 0.1);
+}
+
+/* ---- 提问卡（#ds-ask-card）里还没覆盖的几块 ---- */
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-q {
+  background: rgba(17, 24, 39, 0.04);
+  border-color: rgba(17, 24, 39, 0.1);
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-q.missing {
+  border-color: rgba(220, 38, 38, 0.6);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.08);
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-x {
+  border-color: rgba(17, 24, 39, 0.14);
+  color: #6b7488;
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-x:hover { color: #111827; background: rgba(17, 24, 39, 0.06); }
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-rec {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+html[data-ds-theme="light"] body #ds-ask-card .ds-ask-pulse {
+  background: #059669;
+  box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.12);
+}
+
+/* ---- 模块面板（#ds-mods）：整块是深色玻璃，浅色下要重画 ---- */
+html[data-ds-theme="light"] #ds-mods-mask { background: rgba(23, 32, 58, 0.34); }
+html[data-ds-theme="light"] #ds-mods {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: rgba(17, 24, 39, 0.12);
+  color: #131822;
+  box-shadow: 0 24px 60px rgba(23, 32, 58, 0.2);
+}
+html[data-ds-theme="light"] .ds-mods-head { border-bottom-color: rgba(17, 24, 39, 0.09); }
+html[data-ds-theme="light"] .ds-mods-head .t { color: #111827; }
+html[data-ds-theme="light"] .ds-mod-row:hover { background: rgba(17, 24, 39, 0.045); }
+html[data-ds-theme="light"] .ds-mod-name .st.off { background: #9aa3b2; }
+
+/* ---- 上下文压缩的提示条 ---- */
+html[data-ds-theme="light"] #ds-compact-toast {
+  background: rgba(255, 255, 255, 0.97);
+  color: #29304a;
+  border-color: rgba(79, 97, 232, 0.32);
+  box-shadow: 0 12px 32px rgba(23, 32, 58, 0.16);
+}
+html[data-ds-theme="light"] #ds-compact-toast.bad {
+  border-color: rgba(220, 38, 38, 0.42);
+  color: #b91c1c;
+}
+
+/* ---- 交互细节（深/浅共用，2026-11-24 ui polish） ---- */
+html { -webkit-tap-highlight-color: transparent; }
+
+html body ::selection { background: rgba(58, 160, 255, 0.28); color: inherit; }
+html[data-ds-theme="light"] body ::selection { background: rgba(59, 130, 246, 0.2); color: #131822; }
+
+/* 深色滚动条统一到浅色那套的对比度；.reasoning-body 用自己的青色，写在这里会被压掉，故排除 */
+html:not([data-ds-theme="light"]) body ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14); background-clip: content-box;
+}
+html:not([data-ds-theme="light"]) body ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.26); background-clip: content-box;
+}
+html:not([data-ds-theme="light"]) body .reasoning-body::-webkit-scrollbar-thumb {
+  background: rgba(46, 230, 200, 0.26);
+}
+
+/* 触屏没有 hover，按下时给一次即时反馈 */
+@media (hover: none) {
+  html body .convo-item:active,
+  html body .ds-mod-row:active { background: rgba(255, 255, 255, 0.07); }
+  html[data-ds-theme="light"] body .convo-item:active,
+  html[data-ds-theme="light"] body .ds-mod-row:active { background: rgba(17, 24, 39, 0.06); }
+}
+
+/* 减少动态：流式光标不再闪，保持常亮可见 */
+@media (prefers-reduced-motion: reduce) {
+  html body .cursor-blink { animation: none !important; opacity: 1 !important; }
+}
+
+/* ================================================================ 深色主题精修（2026-11-25）
+ * 上一版把页面、侧栏、面板、代码块统一压成 #000，边界只剩一条 1px 线，
+ * 各层叠在一起分不出前后，看上去是一整块灰黑。
+ * 这一层建立四级黑，靠明度而不是靠描边来分层：
+ *   L0 页底 #000 · L1 容器 #06070b · L2 浮起 #0a0c11 · L3 交互 #12151a
+ * 浅色主题完全不受影响，全部挂在 html:not([data-ds-theme="light"]) 下。
+ * ------------------------------------------------------------------------ */
+
+/* ---- 令牌：走 var() 的组件自动跟着变，不用逐个覆盖 ---- */
+html:not([data-ds-theme="light"]) {
+  --bg-deep: #000;
+  --ink: #eaeef7;
+  --ink-dim: #aab5c7;
+  --ink-faint: #7e8899;          /* 原 #6f7a8c 在纯黑上小字发灰（4.8:1），提一档到 5.9:1 */
+  --ds-line: rgba(255, 255, 255, 0.07);
+  --ds-line-strong: rgba(255, 255, 255, 0.13);
+  --ds-panel: rgba(6, 7, 11, 0.96);
+  --ds-panel-solid: #06070b;
+  --ds-raise: rgba(255, 255, 255, 0.05);
+  --ds-raise-hover: rgba(255, 255, 255, 0.09);
+  --ds-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+  --ds-shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.58);
+  --dk-hi: rgba(255, 255, 255, 0.055);   /* 顶边一条高光，让卡片有厚度 */
+  --dk-surf-1: #06070b;
+  --dk-surf-2: #0a0c11;
+  --dk-surf-3: #12151a;
+}
+
+/* ---- L0：页底保留纯黑，顶部给一点极淡的冷光，避免大片死黑 ---- */
+html:not([data-ds-theme="light"]) body,
+html:not([data-ds-theme="light"]) body .app {
+  background:
+    radial-gradient(1240px 640px at 50% -20%, rgba(123, 140, 255, 0.05), transparent 64%),
+    #000;
+}
+
+/* ---- L1：侧栏 ---- */
+html:not([data-ds-theme="light"]) body .sidebar {
+  background: linear-gradient(180deg, #080a0f, #030407 86%);
+  border-color: var(--ds-line);
+  box-shadow: inset 0 1px 0 var(--dk-hi), 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* ---- L1：浮层容器 ---- */
+html:not([data-ds-theme="light"]) body .glass-panel,
+html:not([data-ds-theme="light"]) body .settings-panel,
+html:not([data-ds-theme="light"]) body .glass-chip {
+  background: linear-gradient(180deg, #080a0f, #05060a);
+  border-color: var(--ds-line);
+  box-shadow: inset 0 1px 0 var(--dk-hi), 0 16px 40px rgba(0, 0, 0, 0.62);
+}
+
+/* ---- L2：输入区，玻璃底座 + 顶部高光，聚焦时整圈亮 ---- */
+html:not([data-ds-theme="light"]) body .composer-inner {
+  background: linear-gradient(180deg, #0a0c11, #06070b);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 36px rgba(0, 0, 0, 0.72);
+}
+html:not([data-ds-theme="light"]) body .composer-inner:focus-within {
+  border-color: rgba(123, 140, 255, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 14px 36px rgba(0, 0, 0, 0.72),
+    0 0 0 3px rgba(123, 140, 255, 0.18);
+}
+
+/* ---- 消息：助手卡片比页底亮半级，用户气泡走蓝黑，两者不再同色 ---- */
+html:not([data-ds-theme="light"]) body .assistant-content {
+  background: #07080c;
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+html:not([data-ds-theme="light"]) body .user-bubble {
+  background: linear-gradient(160deg, #0d1120, #07080d 74%);
+  border-color: rgba(123, 140, 255, 0.3);
+  color: #e6ecfa;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.6);
+}
+
+/* 头像原来那圈黑色投影在黑底上看不见，换成描边 + 冷光 */
+html:not([data-ds-theme="light"]) body .avatar {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.13), 0 0 18px rgba(123, 140, 255, 0.32);
+}
+
+/* ---- 代码块：从页面里"挖"出来，靠比页底更深的底 + 内高光 ---- */
+html:not([data-ds-theme="light"]) body .code-block {
+  background: #04050a;
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+html:not([data-ds-theme="light"]) body .code-head {
+  background: #0a0c11;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+html:not([data-ds-theme="light"]) body .inline-code {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #d7e0f5;
+}
+
+/* ---- L2/L3：顶栏里的按钮，原来是 #000，看着像挖穿的空洞 ---- */
+html:not([data-ds-theme="light"]) body .select-wrap,
+html:not([data-ds-theme="light"]) body .select-wrap select,
+html:not([data-ds-theme="light"]) body .ghost-btn {
+  background: #0a0c11;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html:not([data-ds-theme="light"]) body .icon-btn { background: transparent; border-color: transparent; }
+html:not([data-ds-theme="light"]) body .icon-btn:hover,
+html:not([data-ds-theme="light"]) body .ghost-btn:hover:not(:disabled) { background: #16191f; }
+html:not([data-ds-theme="light"]) body .ghost-btn:active:not(:disabled),
+html:not([data-ds-theme="light"]) body .icon-btn:active { background: #1d2129; }
+
+/* ---- 会话列表：hover 半级，选中态左侧一条靛蓝竖线，一眼能看出在哪 ---- */
+html:not([data-ds-theme="light"]) body .convo-item:hover { background: rgba(255, 255, 255, 0.055); }
+html:not([data-ds-theme="light"]) body .convo-item.active {
+  background: linear-gradient(100deg, rgba(123, 140, 255, 0.16), rgba(123, 140, 255, 0.04) 72%);
+  border-color: rgba(123, 140, 255, 0.26);
+  box-shadow: inset 2px 0 0 #7b8cff;
+}
+
+/* ---- 思考块 / 搜索轨迹：黑底上这两块彩色卡片显得过亮，压一档饱和度 ---- */
+html:not([data-ds-theme="light"]) body .reasoning {
+  border-color: rgba(53, 208, 192, 0.2);
+  background: linear-gradient(160deg, rgba(53, 208, 192, 0.055), rgba(53, 208, 192, 0.014));
+}
+html:not([data-ds-theme="light"]) body .search-trace {
+  border-color: rgba(240, 178, 107, 0.2);
+  background: linear-gradient(160deg, rgba(240, 178, 107, 0.055), rgba(240, 178, 107, 0.012));
+}
+
+/* ---- 滚动条：底色更黑，拇指比上一版再暗一点，避免抢视线 ---- */
+html:not([data-ds-theme="light"]) body ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.11);
+  background-clip: content-box;
+}
+html:not([data-ds-theme="light"]) body ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+  background-clip: content-box;
+}
+html:not([data-ds-theme="light"]) body .reasoning-body::-webkit-scrollbar-thumb {
+  background: rgba(46, 230, 200, 0.22);
+}
+
+/* ---- 选中文字：原来那层蓝在纯黑上发灰，提一点饱和度 ---- */
+html:not([data-ds-theme="light"]) body ::selection {
+  background: rgba(123, 140, 255, 0.34);
+  color: #fff;
+}
+
+/* ---- 键盘焦点：黑底上原来的 3px 光圈太弱，加一圈描边 ---- */
+html:not([data-ds-theme="light"]) body :focus-visible {
+  outline: 2px solid rgba(123, 140, 255, 0.75);
+  outline-offset: 2px;
+}
+
+/* ---- 灵动岛跟上面这套分级对齐（原 #000 / #0a0a0a） ---- */
+html:not([data-ds-theme="light"]) body #ds-island {
+  background: linear-gradient(180deg, #0a0c11, #05060a);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.6);
+}
+html:not([data-ds-theme="light"]) body #ds-island.dsi-pressing { background: #15181e; }
+html:not([data-ds-theme="light"]) body #ds-island-card {
+  background: #06070b;
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+}
+
+/* ============================================================ 可读性与点击区（2026-11-26）
+ * 依据：Chromium 1440x900 / 390x844 实测 102 条消息的会话。
+ *   1) 浅色主题次要文字 #7b8496 在 #f4f6fa 上只有 3.48:1，低于 AA 的 4.5:1，
+ *      全站 453 处小字（时间戳、meta-badge、代码语言标签、copy-btn）都吃这个色。
+ *   2) 10.5px 小字合计 565 处，缩在代码块头上，实测难以辨认。
+ *   3) copy-btn 59x23、copy-text 53x19，低于 26px 的触控最小高度。
+ *   4) 移动端 .markdown 有 13px 横向溢出，长串把段落顶出容器。
+ * ------------------------------------------------------------------------ */
+
+/* 浅色：把 faint 从 3.48:1 提到 4.9:1。深色主题的 #7e8899 在 #000 上已是 5.87:1，不动。 */
+html[data-ds-theme="light"] {
+  --ink-faint: #5f6a7d;
+}
+
+/* 浅色主题里直接写死 #7b8496 的四处，跟着一起压深 */
+html[data-ds-theme="light"] body .code-lang,
+html[data-ds-theme="light"] body .sug-prompt,
+html[data-ds-theme="light"] body #ds-convo-search .ds-cs-ico,
+html[data-ds-theme="light"] body #ds-convo-search .ds-cs-clear {
+  color: #5f6a7d;
+}
+
+/* 代码块头：10.5 → 11.5，和代码正文 12.8 拉开但不至于抢视线 */
+html body .code-lang {
+  font-size: 11px;
+}
+
+html body .copy-btn,
+html body .ds-wrap-btn {
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 3px 10px;
+}
+
+html body .copy-text {
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 7px;
+}
+
+html body .meta-badge {
+  font-size: 11px;
+  padding: 2px 9px;
+}
+
+html body .powered,
+html body .composer-foot {
+  font-size: 11px;
+}
+
+html body .msg-meta {
+  font-size: 11.5px;
+}
+
+/* 移动端长串不撑破容器。只给段落类节点加，pre 保持自己的横向滚动 */
+html body .markdown {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+html body .markdown :not(pre):not(pre *) {
+  max-width: 100%;
+}
+
+/* ---- 第二轮：实测剩下的三处 ---- */
+/* 浅色下 .composer-foot 单独写死 #8b95a7，2.79:1，比全局 faint 还浅 */
+html[data-ds-theme="light"] body .composer-foot {
+  color: #5f6a7d;
+}
+
+/* 编辑按钮 42x23，补到 26px 高 */
+html body .ds-edit-btn {
+  min-height: 26px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+}
+
+/* 行内 code 是 inline，max-width 不生效；长 token 会把 .markdown 顶宽 13px */
+html body .markdown code {
+  overflow-wrap: anywhere;
+}
+
+/* =============================================================================
+ * 第三轮（2026-11-26）：分层 / 选中态 / 输入区
+ * ========================================================================== */
+
+/* 1. 助手卡片原来是 #07080c，比页底 #080a0f 更暗，卡片看着像挖出来的洞。
+      提到 #0e1118，比页底亮一级，边界靠明度差就能读，不必只依赖描边线。 */
+html:not([data-ds-theme="light"]) body .assistant-content {
+  background: #0e1118;
+  border-color: rgba(255, 255, 255, 0.085);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* 2. 深色下选中态同时有两根竖线：base 的 ::before 在 left:-6px 画 3px 渐变条，
+      dark 覆盖里又用 inset 2px 画一根。去掉外面那根，只留贴边的一条。 */
+html:not([data-ds-theme="light"]) body .convo-item.active::before {
+  display: none;
+}
+html:not([data-ds-theme="light"]) body .convo-item.active {
+  box-shadow: inset 3px 0 0 #7b8cff;
+}
+
+/* 3. 输入区：底部 4px 贴边太紧；发送键 36px 与附件键 34px 高度不齐 */
+html body .composer { padding: 2px 2px 8px; }
+html body .composer-inner { padding: 11px 12px 9px; }
+html body .send-btn { width: 34px; height: 34px; border-radius: 10px; }

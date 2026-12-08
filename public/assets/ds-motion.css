@@ -1,0 +1,209 @@
+/* 交互动效层（ds-motion.css）
+ *
+ * 定位：补「操作有没有被接住」的反馈。按下有回弹、悬停有位移、聚焦有光、
+ * 面板出现有位移，这些东西原来零散分布，这里是统一收口的一层。
+ *
+ * 与性能模式的关系：html.ds-perf 下 ds-perf.css 用 !important 把所有
+ * transition-duration / animation-duration 压到 1ms，本层自动失效，不需要在这里写两套。
+ * 也尊重系统的 prefers-reduced-motion（文件末尾）。
+ */
+
+/* ---------------------------------------------------- 1. 可点击元素统一过渡 */
+html body button,
+html body a,
+html body .icon-btn,
+html body .ghost-btn,
+html body .new-chat,
+html body .convo-item,
+html body .convo-del,
+html body .copy-btn,
+html body .copy-text,
+html body .attach-btn,
+html body .net-toggle,
+html body .send-btn,
+html body .ds-ask-opt,
+html body .ds-ask-btn,
+html body .ds-export-btn,
+html body .ds-edit-btn,
+html body .ds-wrap-btn,
+html body .ds-work-chip,
+html body .ds-theme-toggle,
+html body .ds-switch,
+html body .ds-kbd-row,
+html body .ds-kbd-card,
+html body .ds-mod-row,
+html body .settings-row,
+html body .glass-reset,
+html body .glass-chip,
+html body .notice-chip {
+  transition:
+    transform .18s var(--ease-smooth, cubic-bezier(.4, 0, .2, 1)),
+    background-color .18s ease,
+    border-color .18s ease,
+    color .18s ease,
+    box-shadow .22s ease,
+    filter .18s ease;
+}
+
+/* ---------------------------------------------------- 2. 按下反馈：缩短到 60ms，回弹用 liquid */
+html body button:not(:disabled):active,
+html body .icon-btn:active,
+html body .ghost-btn:active,
+html body .new-chat:active,
+html body .copy-btn:active,
+html body .attach-btn:active,
+html body .net-toggle:active,
+html body .send-btn:active,
+html body .ds-ask-opt:active,
+html body .ds-ask-btn:active,
+html body .ds-export-btn:active,
+html body .ds-edit-btn:active,
+html body .ds-wrap-btn:active,
+html body .ds-work-chip:active,
+html body .ds-theme-toggle:active,
+html body .ds-switch:active,
+html body .glass-reset:active,
+html body .glass-chip:active,
+html body .convo-del:active {
+  transform: scale(.955);
+  transition-duration: .06s;
+}
+
+/* ---------------------------------------------------- 3. 悬停位移 */
+html body .icon-btn:hover,
+html body .attach-btn:hover,
+html body .copy-btn:hover,
+html body .ds-ask-opt:hover,
+html body .ds-export-btn:hover,
+html body .ds-edit-btn:hover,
+html body .ds-wrap-btn:hover,
+html body .ds-work-chip:hover,
+html body .glass-chip:hover {
+  transform: translateY(-1px);
+}
+html body .convo-item:hover { transform: translateX(3px); }
+html body .convo-item:active { transform: translateX(3px) scale(.99); transition-duration: .06s; }
+html body .ds-kbd-row:hover { transform: translateX(2px); }
+html body .ds-mod-row:hover,
+html body .settings-row:hover { background-color: rgba(255, 255, 255, .035); }
+html[data-ds-theme="light"] body .ds-mod-row:hover,
+html[data-ds-theme="light"] body .settings-row:hover { background-color: rgba(17, 24, 39, .04); }
+
+/* 发送/提交类按钮：可用时轻微发光，禁用时不发光 */
+html body .send-btn:not(:disabled):hover { filter: brightness(1.08); }
+
+/* ---------------------------------------------------- 4. 输入区聚焦 */
+html body .composer-inner {
+  transition: border-color .2s ease, box-shadow .3s var(--ease-settle, ease), background-color .2s ease;
+}
+html body .composer-inner:focus-within {
+  transform: none;
+}
+html body .composer-input { transition: color .2s ease; }
+
+/* 文本输入与搜索框：聚焦时边框升温 */
+html body input[type="text"],
+html body input[type="search"],
+html body textarea,
+html body select {
+  transition: border-color .18s ease, box-shadow .22s ease, background-color .18s ease;
+}
+html body .ds-convo-search { transition: border-color .18s ease, box-shadow .22s ease; }
+
+/* ---------------------------------------------------- 5. 焦点环淡入（键盘导航） */
+html body :focus-visible {
+  outline: 2px solid rgba(90, 167, 255, .7);
+  outline-offset: 2px;
+  animation: dsFocusIn .22s var(--ease-smooth, ease);
+}
+@keyframes dsFocusIn {
+  from { outline-color: transparent; outline-offset: 5px; }
+  to   { outline-color: rgba(90, 167, 255, .7); outline-offset: 2px; }
+}
+
+/* ---------------------------------------------------- 6. 消息与卡片：入场补位
+ * 已有 msgIn / bubbleSend 管新消息，这里只管「状态变化」的容器：
+ * 工具结果、错误条、思考块展开。
+ */
+html body .msg-error,
+html body .reasoning-body {
+  animation: dsSettleIn .26s var(--ease-settle, ease) backwards;
+}
+@keyframes dsSettleIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* 展开/收起（details 与 reasoning）：高度变化不做动画，只淡入内容 */
+html body details[open] > *:not(summary) { animation: dsFadeIn .22s ease; }
+@keyframes dsFadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------------------------------------------------- 7. 开关状态切换 */
+html body .ds-switch {
+  transition: background-color .24s var(--ease-settle, ease), border-color .24s ease, box-shadow .24s ease;
+}
+html body .ds-switch.on { box-shadow: 0 0 0 3px rgba(90, 167, 255, .12); }
+
+/* 主题切换按钮图标转动 */
+html body .ds-theme-toggle:hover svg { transition: transform .35s var(--ease-liquid, ease); transform: rotate(18deg); }
+
+/* ---------------------------------------------------- 8. 滚动条 */
+html body ::-webkit-scrollbar-thumb { transition: background-color .2s ease; }
+/* 聊天区不要平滑滚动：bundle 每来一个 chunk 就设一次 scrollTop，
+   scroll-behavior:smooth 会让每次吸底都重启一段动画，越流越粘手。
+   需要平滑的地方（回到底部按钮）用 scrollTo({behavior:'smooth'}) 显式指定。 */
+html body .chat-scroll { scroll-behavior: auto; }
+
+/* 设置面板滚动条悬停加深（面板规则在 ds-perf.css，这里只补过渡） */
+html body .settings-panel::-webkit-scrollbar-thumb { transition: background-color .2s ease; }
+html body .settings-panel::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .3); }
+
+/* ---------------------------------------------------- 9. 减弱动效：跟随系统 */
+@media (prefers-reduced-motion: reduce) {
+  html body *,
+  html body *::before,
+  html body *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------------------------------------------- 10. 主题切换动效
+ * 圆形擦除由 index.html 的 setTheme() 用 WAAPI 驱动，这里只放图标容器和
+ * 从按钮扩散的光环/色雾。性能模式保留擦除与图标翻转，省掉缩放和缓动分段；
+ * 系统减弱动效下才整体不播。
+ */
+html body .ds-theme-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+html body .ds-theme-ring,
+html body .ds-theme-flash {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2147483000;
+  will-change: transform, opacity;
+}
+
+html body .ds-theme-ring {
+  border: 2px solid var(--accent, #4f61e8);
+  box-shadow: 0 0 24px -6px var(--accent, #4f61e8);
+}
+
+html body .ds-theme-flash {
+  background: radial-gradient(circle, var(--accent, #4f61e8) 0%, transparent 70%);
+  opacity: .22;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .ds-theme-ring,
+  html body .ds-theme-flash { display: none; }
+}

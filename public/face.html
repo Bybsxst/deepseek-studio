@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>人脸解锁 · DeepSeek Studio</title>
+<style>
+  :root{color-scheme:dark;--bg:#070a0f;--panel:rgba(24,29,38,.78);--line:rgba(255,255,255,.1);--ink:#e9edf5;--dim:#96a0b5;--acc:#7aa2ff;--ok:#43d6a0;--err:#ff7b86}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;min-height:100%;background:radial-gradient(1100px 700px at 50% -10%,#15203a 0%,var(--bg) 58%);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+  body{display:flex;align-items:center;justify-content:center;padding:20px}
+  .card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:24px 20px 20px;backdrop-filter:blur(18px);box-shadow:0 24px 80px rgba(0,0,0,.45)}
+  .logo{width:58px;height:58px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#24365f,#101622);border:1px solid rgba(122,162,255,.3);font-size:27px}
+  h1{font-size:21px;text-align:center;margin:0 0 4px;font-weight:650}
+  .sub{color:var(--dim);text-align:center;font-size:13px;margin:0 0 18px}
+  [hidden]{display:none!important}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border:0;border-radius:14px;background:linear-gradient(135deg,#6f96ff,#8d7bff);color:#fff;font-size:15px;font-weight:600;cursor:pointer;padding:0 14px}
+  .btn:disabled{opacity:.55}
+  .btn.ghost{background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--ink);font-weight:500;margin-top:10px}
+  .btn.danger{background:rgba(255,123,134,.12);border:1px solid rgba(255,123,134,.3);color:var(--err);font-weight:500;margin-top:10px}
+  .status{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.045);color:var(--dim);font-size:12.5px;line-height:1.55}
+  .status.err{color:var(--err);background:rgba(255,123,134,.08)}
+  .status.ok{color:var(--ok);background:rgba(67,214,160,.08)}
+  .link{display:block;text-align:center;color:var(--dim);font-size:12.5px;text-decoration:none;margin-top:14px}
+  .link b{color:var(--acc);font-weight:500}
+  .camera{position:fixed;inset:0;z-index:100;background:#000;display:none;flex-direction:column}
+  .camera.show{display:flex}
+  .camera video{flex:1;width:100%;object-fit:cover;transform:scaleX(-1)}
+  .oval{position:absolute;left:50%;top:46%;width:min(64vw,290px);height:min(80vw,370px);transform:translate(-50%,-50%);border:2px solid rgba(122,162,255,.7);border-radius:50%;box-shadow:0 0 0 9999px rgba(0,0,0,.28);pointer-events:none}
+  .cam-top{position:absolute;top:max(18px,env(safe-area-inset-top));left:0;right:0;text-align:center;padding:0 18px;color:#fff;font-size:14px;text-shadow:0 1px 8px #000}
+  .cam-top small{display:block;color:#b9c4da;font-size:12px;margin-top:3px}
+  .cam-bottom{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:0;right:0;display:flex;flex-direction:column;gap:10px;padding:0 22px}
+  .shutter{width:70px;height:70px;border-radius:50%;border:4px solid rgba(255,255,255,.8);background:#fff;margin:0 auto;cursor:pointer}
+  .shutter:active{transform:scale(.95)}
+  .cam-bottom .btn{background:rgba(20,24,32,.76);border:1px solid rgba(255,255,255,.16)}
+  .dots{display:flex;gap:8px;justify-content:center}
+  .dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.28)}
+  .dot.on{background:var(--acc)}
+  .hint{text-align:center;color:#c7d0e2;font-size:12px}
+  @media(max-width:380px){.card{padding:20px 16px 16px}h1{font-size:19px}}
+</style>
+<style id="ds-theme-align">
+  :root{color-scheme:dark;--bg:#080a0f;--panel:rgba(17,21,29,.82);--line:rgba(255,255,255,.08);--ink:#e9edf6;--dim:#a9b4c6;--acc:#7b8cff;--ok:#35d0c0;--err:#f87171}
+
+  /* 主题层 v5 对齐：与主站同一套色板 / 焦点态 / 滚动条（仅视觉） */
+  html{color-scheme:dark}
+  *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:6px;border:2px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26);background-clip:content-box}
+  ::-webkit-scrollbar-track{background:transparent}
+  :focus-visible{outline:2px solid rgba(123,140,255,.7);outline-offset:2px}
+  body{background:radial-gradient(1000px 520px at 10% -12%, rgba(123,140,255,.10), transparent 60%),radial-gradient(820px 460px at 100% -8%, rgba(53,208,192,.05), transparent 58%),var(--bg)}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="logo" aria-hidden="true">◎</div>
+  <h1>人脸解锁</h1>
+  <p class="sub" id="sub">本站服务器本地识别 · Via 等浏览器可用</p>
+  <button class="btn" id="primary" disabled>正在检测…</button>
+  <button class="btn ghost" id="enroll" hidden>录入 / 重新录入人脸</button>
+  <button class="btn danger" id="remove" hidden>移除此人脸</button>
+  <input type="file" id="filePick" accept="image/*" capture="user" multiple hidden />
+  <button class="btn ghost" id="pickBtn" hidden>用系统相机拍 / 上传照片</button>
+  <div class="status" id="status">正在读取人脸状态…</div>
+  <a class="link" href="./">返回 <b>DeepSeek Studio</b></a>
+</main>
+
+<div class="camera" id="camera">
+  <video id="video" playsinline muted autoplay></video>
+  <div class="oval"></div>
+  <div class="cam-top"><span id="camTitle">请正对镜头</span><small id="camHint">保持光线充足，脸部在椭圆内</small></div>
+  <div class="cam-bottom">
+    <div class="dots" id="dots"></div>
+    <div class="hint" id="camCount"></div>
+    <button class="shutter" id="shutter" aria-label="拍摄"></button>
+    <button class="btn" id="retakeLast" hidden>重拍上一张</button>
+    <button class="btn" id="cancelCam">取消</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { enrolled: false, authed: false, mode: '', stream: null, shots: [], busy: false, step: 0, model: null };
+  var ENROLL_STEPS = [
+    { title: '请正对镜头', hint: '第一张：正脸，保持不动' },
+    { title: '头稍微向左转', hint: '第二张：轻微左转，不要转太多' },
+    { title: '头稍微向右转', hint: '第三张：轻微右转，完成录入' }
+  ];
+
+  function setStatus(text, kind) {
+    var el = $('status');
+    el.textContent = text;
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function post(path, body) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        return { ok: r.ok, status: r.status, body: j };
+      });
+    });
+  }
+
+  function refresh() {
+    return Promise.all([
+      fetch('/api/face/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('/api/auth', { method: 'POST' }).then(function (r) { return r.json(); }).catch(function () { return null; })
+    ]).then(function (out) {
+      // 两个接口都拿不到 = 网络/服务不可达，明确报网络错误，
+      // 不能把「断网」误渲染成「请先用访问密码登录」
+      if (!out[0] && !out[1]) {
+        setStatus('无法连接服务器，请检查网络后刷新重试。', 'err');
+        return;
+      }
+      state.enrolled = out[0] && out[0].enrolled === true;
+      state.authed = out[1] && out[1].authed === true;
+      state.model = out[0] && (out[0].model || null);
+      if (state.model && state.model.local) {
+        $('sub').textContent = '本站服务器本地模型 · ' + state.model.detector + ' + ' + state.model.recognizer + ' · 不调用云端 API';
+      }
+      render();
+    });
+  }
+
+  function render() {
+    var primary = $('primary'), enroll = $('enroll'), remove = $('remove');
+    primary.disabled = false;
+    if (state.enrolled) {
+      primary.textContent = '人脸解锁';
+      primary.hidden = false;
+      enroll.hidden = !state.authed;
+      remove.hidden = !state.authed;
+      setStatus('已录入人脸。解锁时请正对镜头，保持光线充足。');
+    } else {
+      enroll.hidden = !state.authed;
+      remove.hidden = true;
+      if (state.authed) {
+        primary.hidden = true;
+        setStatus('还没有录入人脸。点下面按钮，用前置摄像头拍三张完成录入。');
+        enroll.textContent = '录入人脸';
+      } else {
+        // 未登录时给出一个能继续走的按钮，而不是只留一句错误提示。
+        primary.hidden = false;
+        primary.textContent = '先登录，再回来录入人脸';
+        setStatus('还没有录入人脸。请先用访问密码登录，再回到本页录入。', 'err');
+      }
+    }
+    if (!state.authed && state.enrolled && !state.model) {
+      $('sub').textContent = '用已录入的人脸解锁这台设备上的会话';
+    }
+    updatePickBtn();
+  }
+
+  function updatePickBtn() {
+    var pick = $('pickBtn');
+    if (state.busy) { pick.hidden = true; return; }
+    if (!state.authed && !state.enrolled) { pick.hidden = true; return; }
+    pick.hidden = false;
+    pick.textContent = state.enrolled ? '摄像头打不开？用系统相机拍一张解锁' : '摄像头打不开？用系统相机拍 3 张录入';
+  }
+
+  function openCamera(mode) {
+    if (state.busy) return;
+    state.mode = mode;
+    state.shots = [];
+    state.step = 0;
+    state.busy = true;
+    var constraints = { audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      state.busy = false;
+      setStatus('当前浏览器没有开放摄像头接口，请更新 Via 或系统 WebView 后重试。', 'err');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+      state.stream = stream;
+      var video = $('video');
+      video.srcObject = stream;
+      $('camera').classList.add('show');
+      updateStep();
+      state.busy = false;
+    }).catch(function (err) {
+      state.busy = false;
+      var name = err && err.name;
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        setStatus('相机权限被拒绝。请到 Via 的站点权限 / 系统应用权限里允许相机，然后重试。', 'err');
+      } else if (name === 'NotFoundError') {
+        setStatus('没有找到前置摄像头。', 'err');
+      } else if (!window.isSecureContext) {
+        setStatus('当前页面不是 HTTPS，浏览器不会给摄像头权限。', 'err');
+      } else {
+        setStatus('无法打开摄像头：' + (name || '未知错误'), 'err');
+      }
+    });
+  }
+
+  function updateStep() {
+    var dots = $('dots');
+    dots.innerHTML = '';
+    var count = state.mode === 'enroll' ? 3 : 1;
+    for (var i = 0; i < count; i += 1) {
+      var d = document.createElement('span');
+      d.className = 'dot' + (i < state.shots.length ? ' on' : '');
+      dots.appendChild(d);
+    }
+    if (state.mode === 'enroll') {
+      var s = ENROLL_STEPS[Math.min(state.step, 2)];
+      $('camTitle').textContent = s.title;
+      $('camHint').textContent = s.hint;
+      $('camCount').textContent = '第 ' + (state.step + 1) + ' / 3 张';
+    } else {
+      $('camTitle').textContent = '请正对镜头';
+      $('camHint').textContent = '识别时保持脸部在椭圆内';
+      $('camCount').textContent = '点白色按钮拍摄';
+    }
+    // 录入模式下拍过至少一张才显示「重拍上一张」，解锁模式不需要
+    $('retakeLast').hidden = !(state.mode === 'enroll' && state.shots.length > 0);
+  }
+
+  function retakeLast() {
+    if (state.busy || state.mode !== 'enroll' || !state.shots.length) return;
+    state.shots.pop();
+    state.step = state.shots.length; // 步骤圆点与提示回退到上一张
+    updateStep();
+  }
+
+  function snapshot() {
+    var video = $('video');
+    if (!video.videoWidth) return null;
+    var maxW = 720;
+    var scale = Math.min(1, maxW / video.videoWidth);
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.86);
+  }
+
+  function capture() {
+    if (state.busy) return;
+    var data = snapshot();
+    if (!data) { setStatus('摄像头还没准备好，请稍等一秒再拍。', 'err'); return; }
+    state.shots.push(data);
+    if (state.mode === 'auth') {
+      // 第二张用于确认是活体/同一人，不要求摆姿势
+      state.busy = true;
+      // 保存定时器 id：用户在 260ms 窗口内点「取消」时必须把它清掉，
+      // 否则关闭摄像头后仍会补拍并发起解锁请求
+      state.authTimer = setTimeout(function () {
+        state.authTimer = null;
+        var second = snapshot();
+        if (second) state.shots.push(second);
+        closeCamera();
+        doAuth();
+      }, 260);
+      return;
+    }
+    state.step += 1;
+    if (state.step >= 3) {
+      closeCamera();
+      doEnroll();
+    } else {
+      updateStep();
+    }
+  }
+
+  function closeCamera() {
+    if (state.authTimer) {
+      clearTimeout(state.authTimer);
+      state.authTimer = null;
+      state.busy = false; // 取消后立即恢复可操作状态
+    }
+    var video = $('video');
+    if (state.stream) {
+      state.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      state.stream = null;
+    }
+    video.srcObject = null;
+    $('camera').classList.remove('show');
+    state.busy = false;
+  }
+
+  // 请求期间把对应主按钮置为 loading 态（disabled + 文案），返回后恢复
+  function btnLoading(btn, text) {
+    var prev = { text: btn.textContent, disabled: btn.disabled };
+    btn.disabled = true;
+    btn.textContent = text;
+    return function () {
+      btn.disabled = prev.disabled;
+      btn.textContent = prev.text;
+    };
+  }
+
+  function doAuth() {
+    state.busy = true;
+    var restore = btnLoading($('primary'), '验证中…');
+    setStatus('正在比对…');
+    post('/api/face/auth', { images: state.shots }).then(function (out) {
+      state.busy = false;
+      restore();
+      if (out.ok && out.body.ok) {
+        $('primary').disabled = true; // 跳转前不再允许重复发起
+        setStatus('验证通过，正在进入…', 'ok');
+        setTimeout(function () { location.href = './'; }, 500);
+      } else {
+        setStatus(out.body.error || '人脸不匹配，请重试。', 'err');
+      }
+    }).catch(function () {
+      state.busy = false;
+      restore();
+      setStatus('网络错误，请重试。', 'err');
+    }).then(function () { state.shots = []; });
+  }
+
+  function doEnroll() {
+    state.busy = true;
+    var restore = btnLoading($('enroll'), '录入中…');
+    setStatus('正在录入，请稍候…');
+    post('/api/face/enroll', { images: state.shots }).then(function (out) {
+      state.busy = false;
+      restore();
+      if (out.ok && out.body.ok) {
+        state.enrolled = true;
+        setStatus('录入成功。下次可以直接用这张脸解锁。', 'ok');
+        render();
+      } else {
+        setStatus(out.body.error || '录入失败，请重试。', 'err');
+      }
+    }).catch(function () {
+      state.busy = false;
+      restore();
+      setStatus('网络错误，请重试。', 'err');
+    }).then(function () { state.shots = []; });
+  }
+
+  function shrinkFile(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      // 优先走 createImageBitmap 的 from-image：系统相机竖拍照片带 EXIF 方向，
+      // 不按方向解码会横置导致人脸检测失败
+      var draw = function (source, w, h) {
+        var scale = Math.min(1, 720 / Math.max(w, h));
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(w * scale);
+        canvas.height = Math.round(h * scale);
+        canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        if (source.close) { try { source.close(); } catch (e) {} }
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (bmp) {
+          draw(bmp, bmp.width, bmp.height);
+        }).catch(function () {
+          // 回退：不支持 from-image 时走普通 Image 解码
+          var img = new Image();
+          img.onload = function () {
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            if (!w || !h) { URL.revokeObjectURL(url); reject(new Error('图片尺寸无效')); return; }
+            draw(img, w, h);
+          };
+          img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
+          img.src = url;
+        });
+        return;
+      }
+      var img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth || img.width;
+        var h = img.naturalHeight || img.height;
+        if (!w || !h) { URL.revokeObjectURL(url); reject(new Error('图片尺寸无效')); return; }
+        draw(img, w, h);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片读取失败')); };
+      img.src = url;
+    });
+  }
+
+  function handlePickedFiles() {
+    var input = $('filePick');
+    var files = Array.prototype.slice.call(input.files || []);
+    input.value = '';
+    if (!files.length || !state.mode) return;
+    var mode = state.mode;
+    if (mode === 'auth') files = files.slice(0, 1);
+    else files = files.slice(0, Math.max(0, 3 - state.shots.length));
+    if (!files.length) return;
+    state.busy = true;
+    updatePickBtn();
+    setStatus('正在读取照片并压缩…');
+    Promise.all(files.map(shrinkFile)).then(function (shots) {
+      state.busy = false;
+      if (mode === 'auth') {
+        state.shots = [shots[0]];
+        doAuth();
+      } else {
+        state.shots = state.shots.concat(shots);
+        state.step = state.shots.length;
+        if (state.shots.length >= 3) doEnroll();
+        else {
+          updatePickBtn();
+          setStatus('已添加 ' + state.shots.length + ' / 3 张，请继续用系统相机拍下一张。', 'ok');
+        }
+      }
+    }).catch(function (err) {
+      state.busy = false;
+      updatePickBtn();
+      setStatus(err && err.message ? err.message : '照片读取失败，请换一张。', 'err');
+    });
+  }
+
+  $('primary').onclick = function () {
+    if (!state.authed && !state.enrolled) { location.href = './'; return; }
+    state.mode = 'auth';
+    state.shots = [];
+    openCamera('auth');
+  };
+  $('enroll').onclick = function () {
+    state.mode = 'enroll';
+    state.shots = [];
+    state.step = 0;
+    openCamera('enroll');
+  };
+  $('pickBtn').onclick = function () {
+    if (state.busy) return;
+    var mode = state.enrolled ? 'auth' : (state.authed ? 'enroll' : '');
+    if (!mode) { location.href = './'; return; }
+    if (state.mode !== mode) {
+      state.mode = mode;
+      state.shots = [];
+      state.step = 0;
+    }
+    $('filePick').click();
+  };
+  $('filePick').onchange = handlePickedFiles;
+  $('shutter').onclick = capture;
+  $('retakeLast').onclick = retakeLast;
+  $('cancelCam').onclick = closeCamera;
+  $('remove').onclick = function () {
+    if (!confirm('确定移除已录入的人脸？之后只能用人脸重新录入或密码登录。')) return;
+    post('/api/face/remove', {}).then(function (out) {
+      if (out.ok) { state.enrolled = false; setStatus('已移除人脸。', 'ok'); render(); }
+      else setStatus(out.body.error || '移除失败。', 'err');
+    });
+  };
+
+  refresh();
+})();
+</script>
+</body>
+</html>

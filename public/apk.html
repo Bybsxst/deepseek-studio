@@ -1,0 +1,2665 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>APK 工作台 · 本地逆向与改包</title>
+<script>
+  /* 主题引导：首屏渲染前应用，与主站共用同一个 localStorage 键 */
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('ds-theme'); } catch (e) { /* 隐私模式 */ }
+    if (t !== 'light' && t !== 'dark') {
+      t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+    }
+    document.documentElement.setAttribute('data-ds-theme', t);
+  })();
+</script>
+<style>
+  /* ==========================================================================
+   * APK 工作台 · 视觉层 v2（2026-11-24 重构）
+   * 令牌驱动：深色为默认，浅色由 html[data-ds-theme="light"] 覆盖
+   * ========================================================================== */
+  :root{
+    --bg:#080a0f; --panel:#10141c; --panel2:#151a24; --surface:#0c1017;
+    --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.14);
+    --text:#e9edf6; --muted:#a9b4c6; --faint:#6f7a8c;
+    --blue:#7b8cff; --violet:#9a8cff; --green:#35d0c0; --red:#f87171; --amber:#f0b26b;
+    --radius:14px; --radius-sm:10px;
+    --raise:rgba(255,255,255,.04); --raise-hover:rgba(255,255,255,.07);
+    --shadow:0 14px 40px rgba(0,0,0,.35); --shadow-sm:0 8px 22px rgba(0,0,0,.26);
+    --code-bg:#0b0e14; --code-text:#cfd9ee;
+    --accent-soft:rgba(123,140,255,.12); --accent-line:rgba(123,140,255,.3);
+    --teal-soft:rgba(53,208,192,.1); --teal-line:rgba(53,208,192,.26);
+    color-scheme:dark;
+  }
+  html[data-ds-theme="light"]{
+    --bg:#f4f6fa; --panel:#ffffff; --panel2:#f8f9fc; --surface:#f1f3f8;
+    --line:rgba(17,24,39,.1); --line-strong:rgba(17,24,39,.16);
+    --text:#131822; --muted:#4d5666; --faint:#7b8496;
+    --blue:#4f61e8; --violet:#6d5ce8; --green:#0d9488; --red:#dc2626; --amber:#b45309;
+    --raise:rgba(17,24,39,.04); --raise-hover:rgba(17,24,39,.07);
+    --shadow:0 14px 40px rgba(23,32,58,.1); --shadow-sm:0 8px 22px rgba(23,32,58,.07);
+    --code-bg:#f7f8fb; --code-text:#1f2937;
+    --accent-soft:rgba(79,97,232,.09); --accent-line:rgba(79,97,232,.28);
+    --teal-soft:rgba(13,148,136,.08); --teal-line:rgba(13,148,136,.24);
+    color-scheme:light;
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body{background:
+    radial-gradient(900px 500px at 8% -10%,rgba(123,140,255,.13),transparent 70%),
+    radial-gradient(700px 420px at 96% 0%,rgba(53,208,192,.07),transparent 70%),var(--bg)}
+  html[data-ds-theme="light"] body{background:
+    radial-gradient(900px 500px at 8% -10%,rgba(79,97,232,.07),transparent 70%),
+    radial-gradient(700px 420px at 96% 0%,rgba(13,148,136,.045),transparent 70%),var(--bg)}
+  a{color:var(--blue);text-decoration:none}
+  button{font:inherit}
+  .wrap{max-width:1240px;margin:0 auto;padding:20px 20px 80px}
+  .top{display:flex;align-items:center;gap:12px;padding:8px 2px 18px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px}
+  .logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--blue),var(--green));box-shadow:0 8px 24px rgba(123,140,255,.25);font-size:19px}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+  .grow{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--raise);
+    color:var(--muted);font-size:12px;border-radius:999px;padding:7px 11px;white-space:nowrap}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.bad{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .back{border:1px solid var(--line);background:var(--raise);color:var(--text);
+    border-radius:11px;padding:9px 12px;cursor:pointer;transition:.16s}
+  .back:hover{border-color:var(--accent-line);background:var(--raise-hover)}
+  .theme-btn{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;
+    border:1px solid var(--line);background:var(--raise);color:var(--muted);border-radius:11px;cursor:pointer;padding:0;transition:.16s}
+  .theme-btn:hover{color:var(--text);border-color:var(--line-strong);transform:translateY(-1px)}
+  .theme-btn svg{width:16px;height:16px;display:block}
+
+  .layout{display:grid;grid-template-columns:360px minmax(0,1fr);gap:14px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-pad{padding:16px}
+  .side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+  @media(max-width:900px){.layout{grid-template-columns:1fr}.side{position:static}}
+
+  .drop{border:1.5px dashed var(--accent-line);border-radius:16px;padding:22px 16px;text-align:center;cursor:pointer;
+    background:var(--accent-soft);transition:.18s}
+  .drop:hover,.drop.over{border-color:var(--blue);background:rgba(123,140,255,.16)}
+  .drop b{display:block;font-size:15px;margin-bottom:6px}
+  .drop span{color:var(--muted);font-size:12px;line-height:1.6}
+  .drop .ico{font-size:28px;margin-bottom:8px;opacity:.85}
+  .uploadbox{margin-top:12px;padding:10px 11px;border:1px solid var(--line);border-radius:12px;background:var(--raise)}
+  .upline{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .upline b{color:var(--text);font-size:12px;min-width:38px;text-align:right}
+  .upline .btn.small{min-height:26px;padding:0 8px;font-size:10.5px}
+  .upbar{height:7px;border-radius:999px;background:var(--raise);overflow:hidden;margin-top:9px}
+  .upbar i{display:block;height:100%;width:0;border-radius:999px;
+    background:linear-gradient(90deg,var(--blue),var(--green));box-shadow:0 0 12px rgba(123,140,255,.4);transition:width .18s ease-out}
+  .upmeta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:10.8px;margin-top:6px;line-height:1.5}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 14px;
+    border:1px solid var(--line);border-radius:11px;background:var(--raise);color:var(--text);cursor:pointer;transition:.16s}
+  .btn:hover{border-color:var(--accent-line);background:var(--raise-hover)}
+  .btn.primary{border:0;background:linear-gradient(135deg,var(--blue),#5a6bf0);color:#fff;font-weight:650;
+    box-shadow:0 8px 22px rgba(123,140,255,.24)}
+  .btn.primary:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+  .btn.small{min-height:34px;padding:0 10px;font-size:12px;border-radius:9px}
+
+  .filehead{display:flex;gap:11px;align-items:center;margin-bottom:12px}
+  .ficon{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--teal-soft);
+    border:1px solid var(--teal-line);font-size:20px;flex:none}
+  .fname{font-weight:650;font-size:14px;word-break:break-all;line-height:1.4}
+  .fsub{color:var(--muted);font-size:11.5px;margin-top:3px}
+  .kv{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px 10px;font-size:12.5px;line-height:1.6}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;word-break:break-all}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--raise);
+    border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:.92em;color:var(--blue)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.65;word-break:break-all}
+  .sec-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;margin:16px 0 9px;color:var(--text)}
+  .sec-title:first-child{margin-top:0}
+  .badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);
+    color:var(--muted);background:var(--raise)}
+  .badge.red{color:var(--red);border-color:rgba(248,113,113,.3);background:rgba(248,113,113,.09)}
+  .badge.amber{color:var(--amber);border-color:rgba(240,178,107,.3);background:rgba(240,178,107,.09)}
+  .badge.green{color:var(--green);border-color:var(--teal-line);background:var(--teal-soft)}
+  .badge.blue{color:var(--blue);border-color:var(--accent-line);background:var(--accent-soft)}
+
+  .riskrow{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+  .riskrow:last-child{border-bottom:0}
+  .riskrow span:last-child{color:var(--muted);text-align:right}
+  .recent{display:flex;flex-direction:column;gap:7px}
+  .recent button{text-align:left;border:1px solid var(--line);background:var(--raise);border-radius:10px;
+    padding:9px 11px;color:var(--text);cursor:pointer;transition:.16s}
+  .recent button:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+  .recent b{display:block;font-size:12.5px;font-weight:600;word-break:break-all}
+  .recent small{color:var(--muted);font-size:11px}
+
+  .chathead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  .chathead b{font-size:14px}
+  .chathead small{color:var(--muted);font-size:11.5px}
+  .project{border:1px solid var(--line);background:var(--accent-soft);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+  .project-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .project-row .sub{margin:0}
+  .sources{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+  .source-tag{display:inline-flex;align-items:center;gap:6px;max-width:220px;padding:3px 8px;border-radius:999px;
+    border:1px solid var(--line);background:var(--surface);font-size:11px;color:var(--muted)}
+  .source-tag b{color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .source-tag .sid{background:none;border:1px solid var(--accent-line);color:var(--blue);cursor:pointer;border-radius:5px;
+    font-size:9.5px;line-height:1.4;padding:0 3px;flex:0 0 auto}
+  .source-tag .dec{cursor:pointer}
+
+  .migrate-row{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+  .migrate-row select,.migrate-row input,.migrate-row textarea{background:var(--surface);border:1px solid var(--line);
+    color:var(--text);border-radius:9px;padding:7px 9px;font-size:12px;min-height:34px;outline:none}
+  .migrate-row select:focus,.migrate-row input:focus,.migrate-row textarea:focus{border-color:var(--accent-line)}
+  .migrate-row textarea{flex:1;min-width:230px;min-height:52px;resize:vertical}
+  .migrate-row select{max-width:230px}
+  .migrate-row input{flex:1;min-width:150px}
+
+  .dualwrap{margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+  .dualhead{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+  .dualhead>div{background:var(--panel2);padding:7px 8px;min-width:0}
+  .dualhead select{width:100%;background:var(--surface);border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:5px 7px;font-size:11.5px;min-height:30px;text-overflow:ellipsis}
+  .dual{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+  .pane{background:var(--code-bg);min-width:0;display:flex;flex-direction:column}
+  .pane-top{display:flex;align-items:center;gap:4px;padding:5px 6px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);min-width:0}
+  .pane-top .p{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--blue)}
+  .pane-top button{min-height:23px;padding:0 6px;font-size:10.5px;border-radius:6px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--muted);cursor:pointer}
+  .pane-top button:hover{color:var(--text);border-color:var(--accent-line)}
+  .pane-list{height:230px;overflow:auto;padding:4px;font-size:11.5px}
+  .pane-item{display:flex;align-items:center;gap:5px;padding:4px 6px;border-radius:6px;cursor:pointer;color:var(--text);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pane-item:hover{background:var(--accent-soft)}
+  .pane-item.dir{color:var(--blue)}
+  .pane-item.sel{background:var(--accent-soft);outline:1px solid var(--accent-line)}
+  .pane-item .sz{margin-left:auto;color:var(--muted);font-size:10px;flex:0 0 auto}
+  .pane-empty{padding:14px 8px;color:var(--muted);font-size:11px;line-height:1.6}
+  .dual-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px 8px;border-top:1px solid var(--line);background:var(--panel2)}
+  .dual-actions .st{color:var(--muted);font-size:11px;flex:1;min-width:120px}
+  @media (max-width:680px){
+    .dual{grid-template-columns:1fr}
+    .dualhead{grid-template-columns:1fr}
+    .pane-list{height:170px}
+  }
+
+  .sessbar{display:flex;align-items:center;gap:7px;padding:9px 16px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .sessbar::-webkit-scrollbar{display:none}
+  .sessbar button{flex:0 0 auto;min-height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--muted);font-size:11.5px;cursor:pointer;max-width:180px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:.16s}
+  .sessbar button:hover{color:var(--text);border-color:var(--line-strong)}
+  .sessbar button.active{border-color:var(--accent-line);background:var(--accent-soft);color:var(--text)}
+  .sessbar button.new{border-style:dashed;color:var(--blue)}
+  .sessbar .si{opacity:.6;margin-right:5px}
+
+  /* ---- 对话区：与主站（index.html）同一套消息布局与输入卡 ---- */
+  .msgs{padding:24px 20px 36px;max-height:62vh;overflow:auto;max-width:880px;margin:0 auto;width:100%}
+  @media(max-width:900px){.msgs{max-height:none;padding:18px 12px 28px}}
+  .msg{margin-bottom:24px;display:flex;gap:12px;align-items:flex-start}
+  .msg.user{flex-direction:row-reverse}
+  .avatar{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;font-size:14px;
+    background:linear-gradient(140deg,rgba(123,140,255,.92),rgba(53,208,192,.75));border:0;
+    box-shadow:0 4px 14px rgba(0,0,0,.28);margin-top:2px;color:#fff}
+  html[data-ds-theme="light"] .avatar{box-shadow:0 4px 14px rgba(23,32,58,.16)}
+  .msg.user .avatar{display:none}
+  .bubble{flex:1;min-width:0;max-width:100%;border:1px solid var(--line);background:rgba(255,255,255,.032);
+    border-radius:4px 14px 14px 14px;padding:13px 16px;font-size:14.5px;line-height:1.78;word-break:break-word}
+  html[data-ds-theme="light"] .bubble{background:#fff;color:#1a2030;
+    box-shadow:0 1px 2px rgba(23,32,58,.04),0 8px 24px rgba(23,32,58,.05)}
+  .msg.user .bubble{flex:none;max-width:76%;border-color:var(--accent-line);
+    background:linear-gradient(160deg,var(--accent-soft),rgba(123,140,255,.07));
+    border-radius:14px 14px 4px 14px;padding:10px 14px;font-size:14.5px;line-height:1.7;
+    box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  html[data-ds-theme="light"] .msg.user .bubble{color:#1b2140;
+    background:linear-gradient(160deg,rgba(79,97,232,.14),rgba(79,97,232,.07));box-shadow:0 6px 18px rgba(23,32,58,.08)}
+  .bubble h4{margin:12px 0 6px;font-size:15px;font-weight:650}
+  .bubble p{margin:0 0 10px}
+  .bubble p:last-child{margin-bottom:0}
+  .bubble ul,.bubble ol{margin:8px 0 12px;padding-left:20px}
+  .bubble li{margin:3px 0}
+  .bubble table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px;display:block;overflow:auto}
+  .bubble th,.bubble td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  .bubble th{background:var(--raise);font-weight:600;white-space:nowrap}
+  .bubble pre{white-space:pre-wrap;background:var(--code-bg);border:1px solid var(--line);border-radius:12px;
+    padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.68;max-height:380px;color:var(--code-text);margin:10px 0}
+  .bubble a{color:var(--blue)}
+  .think{margin:0 0 10px;border:1px solid var(--teal-line);border-radius:12px;background:var(--teal-soft);
+    padding:8px 12px;color:var(--muted);font-size:12px;line-height:1.72}
+  .think summary{cursor:pointer;color:var(--green);font-weight:600}
+  .ai-loading{color:var(--muted);font-size:12.5px}
+  .toolcard{border:1px solid var(--teal-line);background:var(--teal-soft);border-radius:12px;padding:9px 12px;
+    margin:10px 0;font-size:12px;color:var(--text)}
+  .toolcard b{color:var(--green)}
+  .toolcard pre{margin:6px 0 0;white-space:pre-wrap;max-height:190px;overflow:auto;font-size:11.5px;color:var(--muted);
+    background:transparent;border:0;padding:0}
+  .toolcard.running{border-color:var(--accent-line);background:var(--accent-soft)}
+  .toolcard.running b{color:var(--blue)}
+  .toolcard .tp{margin-top:6px;color:var(--muted);font-size:11px;display:flex;align-items:center;gap:6px;line-height:1.4}
+  .toolcard .tp::before{content:"";width:9px;height:9px;border-radius:50%;border:1.5px solid var(--accent-line);
+    border-top-color:var(--blue);display:inline-block;animation:ds-spin .7s linear infinite;flex:0 0 auto}
+  @keyframes ds-spin{to{transform:rotate(360deg)}}
+
+  /* 输入卡：与主站 composer 同款（浮动圆角卡片 + 聚焦主色环） */
+  .composer{display:flex;gap:9px;align-items:flex-end;max-width:880px;width:calc(100% - 28px);
+    margin:2px auto 14px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:16px;
+    background:var(--panel2);box-shadow:var(--shadow-sm);transition:border-color .18s,box-shadow .18s}
+  .composer:focus-within{border-color:var(--accent-line);
+    box-shadow:var(--shadow-sm),0 0 0 3px rgba(123,140,255,.14)}
+  .composer textarea{flex:1;min-height:44px;max-height:150px;resize:none;border:0;background:transparent;
+    color:var(--text);padding:6px 2px;font-size:14.5px;line-height:1.6;outline:none}
+  .composer textarea::placeholder{color:var(--faint)}
+  .composer textarea:focus{box-shadow:none}
+  .composer .btn.primary{min-height:38px;padding:0 16px;border-radius:11px;font-size:13px}
+  @media(max-width:900px){.composer{width:calc(100% - 20px);margin-bottom:10px}}
+
+  .suggest{display:flex;gap:8px;flex-wrap:wrap;padding:10px 20px 0;max-width:880px;margin:0 auto;width:100%}
+  .chip{border:1px solid var(--line);background:var(--raise);color:var(--muted);border-radius:11px;
+    padding:8px 12px;font-size:12px;cursor:pointer;transition:transform .16s,border-color .16s,background .16s,color .16s}
+  .chip:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--text);transform:translateY(-1px)}
+
+  .empty{text-align:center;color:var(--muted);padding:56px 12px;font-size:13.5px;line-height:1.9}
+  .empty .big{font-size:40px;margin-bottom:12px;
+    background:linear-gradient(140deg,var(--blue),var(--green));-webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent}
+
+  .modal{position:fixed;inset:0;background:rgba(4,7,12,.7);backdrop-filter:blur(8px);display:none;z-index:50;padding:20px}
+  html[data-ds-theme="light"] .modal{background:rgba(23,32,58,.32)}
+  .modal.open{display:flex;align-items:center;justify-content:center}
+  .modal .card{width:min(940px,100%);max-height:88vh;display:flex;flex-direction:column}
+  .modal .mh{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .modal .mh b{font-size:14px}
+  .modal .body{overflow:auto;padding:16px}
+  .modal .body pre{white-space:pre-wrap;font-size:12px;line-height:1.7;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;pointer-events:none;
+    background:var(--panel);border:1px solid var(--line-strong);border-radius:12px;padding:10px 14px;font-size:12.5px;
+    z-index:80;transition:.2s;box-shadow:var(--shadow)}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  .ds-dialog{z-index:90}
+  .ds-dialog .card{width:min(420px,96vw)}
+  .ds-dialog .msg-text{font-size:13px;line-height:1.75;word-break:break-word;white-space:pre-wrap}
+  .ds-dialog input{width:100%;margin-top:12px;min-height:38px;border:1px solid var(--line);border-radius:10px;
+    background:var(--panel2);color:var(--text);padding:0 10px;font-size:12.5px;outline:none}
+  .ds-dialog input:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px rgba(123,140,255,.13)}
+  .ds-dialog .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+  #fmSave.dirty{border-color:rgba(240,178,107,.55);color:var(--amber);background:rgba(240,178,107,.12)}
+  #fmRoot{flex-wrap:wrap;max-width:46vw}
+  #fmRoot a{cursor:pointer;color:var(--blue);padding:0 1px}
+  #fmRoot a:hover{text-decoration:underline}
+  #fmRoot i{font-style:normal;opacity:.45;padding:0 1px}
+
+  .side-fold{display:block}
+  .side-fold>summary{display:none;list-style:none;cursor:pointer}
+  .side-fold>summary::-webkit-details-marker{display:none}
+  @media(max-width:900px){
+    .side-fold>summary{display:flex;align-items:center;gap:7px;margin-top:14px;padding:10px 12px;
+      border:1px solid var(--line);border-radius:11px;background:var(--raise);
+      font-size:13px;font-weight:650;color:var(--text)}
+    .side-fold>summary::after{content:"▾";margin-left:auto;color:var(--muted)}
+    .side-fold[open]>summary::after{content:"▴"}
+  }
+  .hidden{display:none!important}
+  .spin{width:15px;height:15px;border:2px solid var(--line-strong);border-top-color:var(--blue);border-radius:50%;animation:s .8s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+
+  .studio{margin-top:16px}
+  .studio-steps{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+  .studio-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.65fr);gap:14px;margin-top:14px}
+  @media(max-width:820px){.studio-grid{grid-template-columns:1fr}}
+  .sub{font-size:12px;color:var(--muted);font-weight:600;margin:0 0 7px;display:flex;align-items:center;gap:7px}
+  .log{background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0;
+    height:250px;overflow:auto;white-space:pre-wrap;font-size:11px;line-height:1.65;color:var(--code-text);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .artifacts{display:flex;flex-direction:column;gap:7px}
+  .artifact{border:1px solid var(--teal-line);background:var(--teal-soft);border-radius:10px;padding:8px 10px;font-size:11.5px}
+  .artifact b{display:block;color:var(--green);font-size:12px}
+  .artifact small{display:block;color:var(--muted);margin:2px 0 7px;word-break:break-all}
+  .artifact a{display:inline-flex;border:1px solid var(--teal-line);border-radius:8px;padding:4px 8px;font-size:11px;
+    color:var(--green);text-decoration:none}
+  .hint{color:var(--muted);font-size:11px;line-height:1.6;margin-top:8px}
+  .ziprow{display:flex;gap:7px;flex-wrap:wrap}
+  .quick{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  .quick input{width:min(420px,100%);min-height:36px;border:1px solid var(--line);border-radius:9px;
+    background:var(--panel2);color:var(--text);padding:0 10px;font-size:12px;outline:none}
+  .quick input:focus{border-color:var(--accent-line)}
+
+  .fileModal .card{width:min(1120px,100%);height:min(86vh,760px);display:flex;flex-direction:column}
+  .fm-head{display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .fm-head b{font-size:14px}
+  .fm-search{min-height:34px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);
+    padding:0 9px;font-size:12px;outline:none;width:min(220px,45vw)}
+  .fm-search:focus{border-color:var(--accent-line)}
+  .fm-body{display:grid;grid-template-columns:300px minmax(0,1fr);gap:0;flex:1;min-height:0}
+  @media(max-width:780px){.fm-body{grid-template-columns:1fr;grid-template-rows:190px minmax(0,1fr)}}
+  .fm-list{border-right:1px solid var(--line);overflow:auto;padding:8px}
+  .fm-row{display:flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--text);width:100%;
+    text-align:left;padding:6px 7px;border-radius:7px;cursor:pointer;font-size:12px}
+  .fm-row:hover{background:var(--accent-soft)}
+  .fm-row.dir{color:var(--blue)}
+  .fm-row small{margin-left:auto;color:var(--muted);font-size:10px;flex:none}
+  .fm-edit{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .fm-path{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);
+    font-size:11.5px;color:var(--muted);word-break:break-all}
+  .fm-path b{color:var(--text);font-weight:600}
+  .fm-tools{display:flex;align-items:center;gap:7px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .fm-tools input{min-height:34px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);
+    padding:0 9px;font-size:12px;outline:none}
+  .fm-tools input:focus{border-color:var(--accent-line)}
+  .fm-find{display:flex;align-items:center;gap:7px;padding:8px 14px;border-bottom:1px solid var(--line);
+    flex-wrap:wrap;background:var(--panel2)}
+  .fm-find input{min-height:32px;border:1px solid var(--line);border-radius:9px;background:var(--surface);
+    color:var(--text);padding:0 9px;font-size:12px;outline:none;flex:1;min-width:150px}
+  .fm-find input:focus{border-color:var(--accent-line)}
+  .fm-find .hint{margin:0}
+  .fm-quick{display:flex;align-items:center;gap:6px;padding:0 14px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .fm-quick .hint{margin:0 4px 0 0}
+  .code-wrap{flex:1;display:flex;min-height:0;background:var(--code-bg);overflow:hidden}
+  .line-num{width:52px;flex:none;margin:0;padding:12px 8px;overflow:hidden;color:var(--faint);text-align:right;
+    border-right:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:12px;line-height:1.65;user-select:none;white-space:pre}
+  .code-wrap .editor{height:100%;padding:12px 14px}
+  .fm-hit{display:block;text-align:left;width:100%;border:0;background:transparent;color:var(--text);
+    padding:7px 8px;border-radius:7px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .fm-hit:hover{background:var(--accent-soft)}
+  .fm-hit b{display:block;font-size:11px;color:var(--blue);font-weight:600;word-break:break-all}
+  .fm-hit span{display:block;margin-top:3px;color:var(--muted);font-size:10.5px;line-height:1.5;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .editor{flex:1;width:100%;border:0;outline:none;resize:none;background:var(--code-bg);color:var(--code-text);
+    padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.65}
+  .fm-foot{display:flex;align-items:center;gap:8px;padding:9px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
+  .fm-foot .hint{margin:0;flex:1}
+
+  .commandbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;margin:0 0 14px;
+    border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:var(--shadow-sm)}
+  .cmd{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 13px;border:1px solid var(--line);
+    border-radius:10px;background:var(--raise);color:var(--text);font-size:12.5px;cursor:pointer;white-space:nowrap;transition:.16s}
+  .cmd:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+  .cmd.primary{border-color:transparent;background:linear-gradient(135deg,var(--blue),#5a6bf0);color:#fff;
+    font-weight:650;box-shadow:0 8px 20px rgba(123,140,255,.22)}
+  .cmd.ai{border-color:var(--teal-line);background:var(--teal-soft);color:var(--green);font-weight:650}
+  .cmd.ai:hover{background:rgba(53,208,192,.16);border-color:var(--green)}
+  .cmd-note{color:var(--muted);font-size:11px;line-height:1.5;margin-left:auto;padding:0 6px}
+  .step-group{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid var(--line);
+    border-radius:12px;background:var(--raise);flex-wrap:wrap}
+  .step-label{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:0 4px;white-space:nowrap}
+  .btn.ai{border-color:var(--teal-line);background:var(--teal-soft);color:var(--green);font-weight:650}
+  .btn.ai:hover{border-color:var(--green);background:rgba(53,208,192,.18)}
+
+  @media(max-width:560px){
+    .wrap{padding:14px 12px 72px}
+    .top{gap:8px;padding-bottom:12px}
+    .brand small{display:none}
+    .commandbar{gap:6px;padding:6px;flex-wrap:nowrap;overflow:auto;scrollbar-width:none}
+    .commandbar::-webkit-scrollbar{display:none}
+    .cmd{min-height:36px;padding:0 10px;font-size:12px;flex:none}
+    .cmd-note{display:none}
+    .studio-steps{gap:6px}
+    .step-group{width:100%;justify-content:flex-start}
+    .step-group .btn.small{flex:1;min-width:calc(50% - 30px)}
+    .chathead{padding:11px 12px;flex-wrap:wrap}
+    .chathead select{margin-left:41px}
+    .msgs{padding:12px}
+    .bubble{max-width:94%}
+  }
+
+  /* ---- 主题切换动画（View Transitions；不支持时退回颜色过渡） ---- */
+  ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+  ::view-transition-old(root){z-index:1}
+  ::view-transition-new(root){z-index:2}
+  html.ds-theming,html.ds-theming *{
+    transition:background-color .3s ease,color .3s ease,border-color .3s ease,box-shadow .3s ease!important;
+  }
+  @media (prefers-reduced-motion: reduce){
+    html.ds-theming,html.ds-theming *{transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><div class="logo">⌬</div><div>APK 工作台<small>解包 · 编辑 · 重建 · 重签名 · DeepSeek 工具调用</small></div></div>
+    <div class="grow"></div>
+    <span class="pill" id="health"><i class="dot"></i><span>分析服务检查中</span></span>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="切换浅色或深色主题"></button>
+    <button class="back" onclick="location.href='./'">← 返回对话</button>
+  </div>
+
+  <div class="commandbar">
+    <button class="cmd ai" id="aiEditJump">✦ 让 AI 改包</button>
+    <button class="cmd primary" id="sourceJump">⌘ 源码 / Smali</button>
+    <button class="cmd" id="buildJump">⚙ 重建 + 签名</button>
+    <span class="cmd-note">AI 已授权直接修改工作区 · 改完自动重建并验签</span>
+  </div>
+
+  <div class="layout">
+    <aside class="side">
+      <section class="card card-pad" id="uploadCard">
+        <div class="sec-title">① 上传 APK</div>
+        <div class="drop" id="drop">
+          <div class="ico">⇪</div>
+          <b>拖入 APK / ZIP / 分卷包</b>
+          <span>支持 .apk / .zip / .xapk / .apkm / .apks；不设固定大小上限，按服务器磁盘余量动态限制。<br>文件只落在本站服务器，解析与改包都在本地完成，不调用云端反编译服务。</span>
+        </div>
+        <input id="file" type="file" accept=".apk,.zip,.xapk,.apkm,.apks,application/vnd.android.package-archive,application/zip" class="hidden">
+        <div id="uploadState" class="hidden uploadbox">
+          <div class="upline">
+            <span class="spin"></span>
+            <span id="uploadText" style="min-width:0;flex:1">上传中…</span>
+            <b id="upPct">0%</b>
+            <button class="btn small" id="upCancel">取消</button>
+          </div>
+          <div class="upbar"><i id="upBar"></i></div>
+          <div class="upmeta" id="upMeta">等待上传…</div>
+        </div>
+      </section>
+
+      <section class="card card-pad hidden" id="fileCard">
+        <div class="filehead">
+          <div class="ficon">◇</div>
+          <div style="min-width:0"><div class="fname" id="fName">—</div><div class="fsub" id="fSub">—</div></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn small" id="reportBtn">查看完整报告</button>
+          <button class="btn small" id="downloadBtn">下载报告 .md</button>
+          <button class="btn small" id="replaceBtn">换一个 APK</button>
+        </div>
+
+        <details class="side-fold" id="sideFold" open>
+          <summary>包信息 · 静态体检 · 最近分析</summary>
+          <div class="sec-title">② 包信息</div>
+          <dl class="kv" id="basic"></dl>
+
+          <div class="sec-title">③ 静态体检 <span class="badge" id="riskBadge">—</span></div>
+          <div id="risk"></div>
+
+          <div class="sec-title">④ 最近分析</div>
+          <div class="recent" id="recent"><span style="color:var(--muted);font-size:12px">暂无</span></div>
+        </details>
+      </section>
+    </aside>
+
+    <main class="card" style="min-height:560px;display:flex;flex-direction:column">
+      <div class="chathead">
+        <div style="width:31px;height:31px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-line)">✦</div>
+        <div><b>DeepSeek · APK 分析 / 改包</b> <span class="badge green" id="aiEditBadge" title="AI 可以直接改工作区里的 Smali/XML 并重建签名">● AI 可直接改包</span> <span class="badge" id="histBadge">会话 0</span> <span class="badge blue" id="cloudBadge" title="聊天记录同步到服务端">☁ 云</span> <span class="badge mono" id="idBadge" title="点击复制 APK ID" style="cursor:pointer;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">ID —</span><br><small id="chatSub">上传 APK 后即可调用 apk_* 工具阅读或修改包内容</small></div>
+        <div class="grow"></div>
+        <button class="btn small" id="clearChatBtn" title="清空这个 APK 的云端和本地对话">清空</button>
+        <select id="model" class="btn small" style="min-height:34px;background:var(--panel2);color:var(--text)">
+          <option value="deepseek-v4-pro">V4 Pro（推荐）</option>
+          <option value="deepseek-flash">V4.1 Flash</option>
+        </select>
+      </div>
+      <div class="sessbar" id="sessbar"></div>
+
+      <div class="msgs" id="msgs">
+        <div class="empty" id="empty"><div class="big">◈</div>先把 APK 拖进左侧。<br>解析完可以直接问：这个包做什么、接口在哪、哪些组件对外暴露、有没有硬编码密钥。</div>
+      </div>
+
+      <div class="suggest" id="suggest"></div>
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="问这个 APK：入口在哪、网络请求怎么发、有没有硬编码密钥…（Enter 发送 · Shift+Enter 换行）"></textarea>
+        <button class="btn primary" id="send">发送</button>
+      </div>
+    </main>
+  </div>
+
+  <section class="card card-pad studio hidden" id="studioCard">
+    <div class="sec-title" style="margin-top:0">⑤ 改包工作台
+      <span class="badge" id="studioBadge">未解包</span>
+      <span class="badge blue" id="studioDisk">—</span>
+      <div class="grow"></div>
+      <button class="btn small" id="studioRefresh">刷新状态</button>
+    </div>
+    <div class="project" id="projectBox">
+      <div class="project-row">
+        <div class="sub" style="margin:0">项目内 APK <span id="projectTarget" class="badge blue">目标</span></div>
+        <div class="sources" id="sourceList"><span class="hint">还没有追加 APK</span></div>
+        <button class="btn small" id="attachBtn">＋ 追加 APK</button>
+        <input id="attachFile" type="file" accept=".apk" class="hidden">
+      </div>
+      <div class="hint" style="margin-top:6px">双栏浏览两个 APK 的已解包工作区；点文件选中，进入目录后可直接复制当前目录。类似 MT 管理器左右栏。</div>
+      <div class="dualwrap">
+        <div class="dualhead">
+          <div><select id="paneLeftApk" title="左栏 APK"></select></div>
+          <div><select id="paneRightApk" title="右栏 APK"></select></div>
+        </div>
+        <div class="dual">
+          <section class="pane">
+            <div class="pane-top">
+              <button id="paneLeftUp" title="上一级">↑</button>
+              <span class="p" id="paneLeftPath">/</span>
+              <button id="paneLeftDecode">解包</button>
+              <button id="paneLeftReload">刷新</button>
+            </div>
+            <div class="pane-list" id="paneLeftList"></div>
+          </section>
+          <section class="pane">
+            <div class="pane-top">
+              <button id="paneRightUp" title="上一级">↑</button>
+              <span class="p" id="paneRightPath">/</span>
+              <button id="paneRightDecode">解包</button>
+              <button id="paneRightReload">刷新</button>
+            </div>
+            <div class="pane-list" id="paneRightList"></div>
+          </section>
+        </div>
+        <div class="dual-actions">
+          <button class="btn small" id="dualCopyLR">左 → 右</button>
+          <button class="btn small" id="dualCopyRL">右 → 左</button>
+          <button class="btn small primary" id="dualCopySign">复制 + 重建签名</button>
+          <span class="st" id="dualStatus">选文件或进入目录</span>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:6px">也可以用下面的路径迁移做批量复制；复制后仍可能要补 Manifest 组件和资源引用。</div>
+      <div class="migrate-row">
+        <select id="migSource" title="选择源 APK"></select>
+        <textarea id="migPaths" rows="2" placeholder="要迁移的路径，一行一个：decoded/smali/com/x/Foo.smali&#10;decoded/assets/feature/"></textarea>
+        <input id="migDest" placeholder="目标路径（可选，如 assets/feature）">
+        <button class="btn small" id="migrateBtn">复制到目标</button>
+        <button class="btn small primary" id="migrateSignBtn">复制 + 重建签名</button>
+      </div>
+    </div>
+    <div class="studio-steps">
+      <div class="step-group">
+        <span class="step-label">改包</span>
+        <button class="btn small primary" id="browseBtn">源码 / Smali 编辑</button>
+        <button class="btn small ai" id="aiEditBtn">✦ 让 AI 改</button>
+      </div>
+      <div class="step-group">
+        <span class="step-label">构建</span>
+        <button class="btn small" id="decodeBtn">解包 / 反编译</button>
+        <button class="btn small primary" id="buildSignBtn">重建 + 签名</button>
+        <button class="btn small" id="verifyBtn">验签</button>
+      </div>
+      <div class="step-group">
+        <span class="step-label">分卷</span>
+        <button class="btn small" id="mergeBtn">合并分卷</button>
+      </div>
+    </div>
+    <div class="studio-grid">
+      <div>
+        <div class="sub">构建日志 <span id="jobState" class="badge">空闲</span></div>
+        <pre class="log" id="studioLog">等待操作…</pre>
+      </div>
+      <div>
+        <div class="sub">产物下载</div>
+        <div class="artifacts" id="artifacts"><span class="hint">还没有产物。解包后点「重建 + 签名」。</span></div>
+        <div class="sub" style="margin-top:14px">ZIP 工作台</div>
+        <div class="ziprow">
+          <button class="btn small" id="zipExtractBtn">解压上传包</button>
+          <button class="btn small" id="zipPackBtn">打包 extracted/</button>
+        </div>
+        <div class="hint">解压到 <code>extracted/</code>；编辑后打包成 <code>build/repacked.zip</code>。ZIP / XAPK / APKM / APKS 都支持。</div>
+        <div class="sub" style="margin-top:14px">直接替换文件</div>
+        <div class="quick" style="margin-top:0;border-top:0;padding-top:0">
+          <input id="patchPath" placeholder="APK 内路径，如 assets/config.json">
+          <div class="ziprow" style="margin-top:7px">
+            <button class="btn small" id="patchPick">选择本地文件</button>
+            <button class="btn small" id="patchApply">应用 patches/</button>
+          </div>
+          <input id="patchFile" type="file" class="hidden">
+          <div class="hint">只适合 assets/、res/raw 等原样文件；Manifest / 资源 XML / Smali 请用「浏览 / 编辑文件」。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="modal fileModal" id="fileModal">
+  <div class="card">
+    <div class="fm-head">
+      <b>源码 / Smali 编辑</b>
+      <span class="badge" id="fmRoot">/</span>
+      <input class="fm-search" id="fmSearch" placeholder="过滤当前目录…">
+      <div class="grow"></div>
+      <button class="btn small" id="fmNew">新建文件</button>
+      <button class="btn small" id="fmDelete">删除</button>
+      <button class="btn small" onclick="document.getElementById('fileModal').classList.remove('open')">关闭</button>
+    </div>
+    <div class="fm-tools">
+      <input id="fmOpenPath" style="flex:1;min-width:220px" placeholder="直接打开：decoded/smali/com/example/A.smali">
+      <button class="btn small" id="fmOpenBtn">打开路径</button>
+      <input id="fmGrep" style="flex:1;min-width:190px" placeholder="全工作区搜索：类名 / 方法 / 字符串">
+      <button class="btn small" id="fmGrepBtn">搜索源码</button>
+      <button class="btn small" id="fmClearSearch">返回目录</button>
+      <button class="btn small" id="fmSaveRebuild">保存 + 重建签名</button>
+    </div>
+    <div class="fm-quick">
+      <span class="hint">快捷：</span>
+      <button class="btn small" data-open="decoded/AndroidManifest.xml">Manifest</button>
+      <button class="btn small" data-dir="decoded/smali">smali/</button>
+      <button class="btn small" data-dir="decoded/smali_classes2">smali_classes2/</button>
+      <button class="btn small" data-dir="decoded/assets">assets/</button>
+      <button class="btn small" data-dir="decoded/res">res/</button>
+    </div>
+    <div class="fm-find">
+      <input id="fmFind" placeholder="在当前文件查找">
+      <input id="fmReplace" placeholder="替换为（留空即删除）">
+      <button class="btn small" id="fmReplaceOne">替换一次</button>
+      <button class="btn small" id="fmReplaceAll">全部替换</button>
+      <span class="hint" id="fmFindInfo">改完记得保存或「保存 + 重建签名」</span>
+    </div>
+    <div class="fm-body">
+      <div class="fm-list" id="fmList"></div>
+      <div class="fm-edit">
+        <div class="fm-path"><b id="fmPath">未选择文件</b><span id="fmMeta"></span></div>
+        <div class="code-wrap">
+          <pre class="line-num" id="fmLines">1</pre>
+          <textarea class="editor" id="fmEditor" spellcheck="false" wrap="off" placeholder="左侧选择文件；Smali / XML / JSON 等文本可直接编辑，二进制以 Base64 显示。"></textarea>
+        </div>
+        <div class="fm-foot">
+          <span class="hint" id="fmHint">Ctrl / ⌘ + S 保存；保存前会自动留一份 .bak。</span>
+          <button class="btn small" id="fmSave">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="card">
+    <div class="mh"><b id="modalTitle">报告</b><div class="grow"></div>
+      <button class="btn small" id="modalCopy">复制</button>
+      <button class="btn small" onclick="closeModal()">关闭</button>
+    </div>
+    <div class="body"><pre id="modalBody"></pre></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var state = { apk:null, summary:null, security:null, history:[], log:[], convId:'', sessions:[], activeSession:'', sources:[], remoteGenerating:false, busy:false, controller:null, uploadXhr:null, hintShown:false,
+    studio:{ status:null, job:null, timer:null, sub:'', filter:'', edit:null, browse:null, patchB64:null, searching:false, searchResult:null, jumpLine:0 },
+    pane:null };
+  var pendingTools = {};
+  var LS = 'ds-apk-chat.v1';
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function md(s){
+    var t = esc(s);
+    // 先把代码围栏切出来放保险箱：后面的行内替换（加粗/行内码/列表）绝不能
+    // 再处理 <pre> 里的内容，否则代码里的 **x** / - item 会被误渲染。
+    var vault = [];
+    t = t.replace(/```([\s\S]*?)```/g, function(_, code){
+      var idx = vault.length;
+      vault.push('<pre>' + code.replace(/^\n+|\n+$/g,'') + '</pre>');
+      return '\u0000PRE' + idx + '\u0000';
+    });
+    t = t.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    t = t.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    t = t.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>').replace(/^###\s+(.+)$/gm, '<h4>$1</h4>');
+    t = t.replace(/^##\s+(.+)$/gm, '<h4>$1</h4>');
+    t = t.replace(/(^|\n)((?:[-*]\s+.+\n?)+)/g, function(_, pre, block){
+      var items = block.trim().split('\n').map(function(x){ return '<li>' + x.replace(/^[-*]\s+/, '') + '</li>'; }).join('');
+      return pre + '<ul>' + items + '</ul>';
+    });
+    t = t.split(/\n{2,}/).map(function(p){
+      if (/^\s*<(h4|ul|pre|code|table|thead|tbody)/.test(p) || /^\u0000PRE\d+\u0000$/.test(p.trim())) return p;
+      return '<p>' + p.replace(/\n/g,'<br>') + '</p>';
+    }).join('');
+    // 把代码块放回原位
+    t = t.replace(/\u0000PRE(\d+)\u0000/g, function(_, i){ return vault[Number(i)]; });
+    return t;
+  }
+  function toast(text){
+    var t = $('toast'); t.textContent = text; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+  }
+  /** 页面内确认 / 输入弹窗（替代原生 confirm/prompt）：配色与工作台一致，Esc = 取消 */
+  function dsDialog(opts){
+    return new Promise(function(resolve){
+      var prevFocus = document.activeElement;
+      var mask = document.createElement('div');
+      mask.className = 'modal ds-dialog open';
+      mask.innerHTML =
+        '<div class="card" role="dialog" aria-modal="true">' +
+          '<div class="mh"><b></b><div class="grow"></div></div>' +
+          '<div class="body"><div class="msg-text"></div>' +
+            (opts.input ? '<input type="text" spellcheck="false" autocomplete="off">' : '') +
+            '<div class="acts"><button class="btn small" data-x="cancel">取消</button>' +
+            '<button class="btn small primary" data-x="ok"></button></div>' +
+          '</div>' +
+        '</div>';
+      mask.querySelector('.mh b').textContent = opts.title || '确认';
+      mask.querySelector('.msg-text').textContent = opts.message || '';
+      var okBtn = mask.querySelector('[data-x=ok]');
+      okBtn.textContent = opts.okText || '确定';
+      var input = mask.querySelector('input');
+      if (input) input.value = opts.value || '';
+      var finished = false;
+      function close(result){
+        if (finished) return;
+        finished = true;
+        document.removeEventListener('keydown', onKey, true);
+        if (mask.parentNode) mask.parentNode.removeChild(mask);
+        if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch(e){} }
+        resolve(result);
+      }
+      function onKey(e){
+        // 捕获阶段处理并阻断传播：避免与页面其它 Esc 监听（关弹窗）叠加触发
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); }
+        else if (e.key === 'Enter') {
+          e.preventDefault(); e.stopPropagation();
+          close(input ? input.value : true);
+        }
+      }
+      mask.addEventListener('click', function(e){
+        if (e.target === mask) { close(null); return; }
+        var x = e.target.getAttribute && e.target.getAttribute('data-x');
+        if (x === 'ok') close(input ? input.value : true);
+        else if (x === 'cancel') close(null);
+      });
+      document.body.appendChild(mask);
+      document.addEventListener('keydown', onKey, true);
+      setTimeout(function(){ (input || okBtn).focus(); if (input) input.select(); }, 0);
+    });
+  }
+  function dsConfirm(message, okText){
+    return dsDialog({ title: '确认', message: message, okText: okText || '确定' }).then(function(r){ return r === true; });
+  }
+  function dsPrompt(message, value, okText){
+    return dsDialog({ title: '输入', message: message, value: value, input: true, okText: okText || '确定' });
+  }
+  function copyText(text, label){
+    var done = function(){ toast((label || '已复制') + '：' + text); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function(){ fallbackCopy(text, done); });
+    } else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done){
+    try{
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+    }catch(e){ toast('复制失败：' + text); }
+  }
+  function bindCopyButtons(root){
+    Array.prototype.forEach.call((root || document).querySelectorAll('[data-copy]'), function(b){
+      b.addEventListener('click', function(e){
+        e.stopPropagation();
+        copyText(b.getAttribute('data-copy'), '已复制');
+      });
+    });
+  }
+
+  function fmt(n){
+    n = Number(n) || 0;
+    if (n >= 1073741824) return (n/1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n/1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return (n/1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
+  function shortHash(s){ return s ? s.slice(0,16) + '…' + s.slice(-8) : '—'; }
+  function fmtSpeed(bps){
+    bps = Number(bps) || 0;
+    if (bps <= 0) return '—';
+    return fmt(bps) + '/s';
+  }
+  function fmtEta(sec){
+    sec = Number(sec) || 0;
+    if (sec <= 0 || !isFinite(sec)) return '—';
+    if (sec < 60) return Math.ceil(sec) + ' 秒';
+    if (sec < 3600) return Math.floor(sec / 60) + ' 分 ' + Math.round(sec % 60) + ' 秒';
+    return (sec / 3600).toFixed(1) + ' 小时';
+  }
+
+  async function health(){
+    try{
+      var r = await fetch('/api/apk/health', {cache:'no-store'});
+      if (r.status === 401) { location.href = './'; return; }
+      var j = await r.json();
+      var ok = r.ok && j.ok;
+      $('health').innerHTML = '<i class="dot' + (ok?'':' bad') + '"></i><span>' + (ok?'本地分析服务在线':'本地分析服务离线') + '</span>';
+    }catch(e){ $('health').innerHTML = '<i class="dot bad"></i><span>本地分析服务离线</span>'; }
+  }
+
+  // 模型下拉不再硬编码：启动时按 /api/models 动态填充（上游换模型自动跟随），
+  // 失败时保留默认两项兜底，与首页行为一致。
+  function loadModelsIntoSelect(){
+    var sel = $('model');
+    var keep = sel.value;
+    fetch('/api/models', {cache:'no-store'}).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(j){
+      var models = (j && j.models) || [];
+      if (!models.length) return;
+      var opts = models.map(function(m){
+        var extra = m.input_modalities && m.input_modalities.indexOf('image') >= 0 ? '（多模态）' : '';
+        return '<option value="' + esc(m.id) + '">' + esc(m.name) + extra + '</option>';
+      }).join('');
+      sel.innerHTML = opts;
+      var wanted = keep || (models.some(function(m){ return m.id === 'deepseek-v4-pro'; }) ? 'deepseek-v4-pro' : models[0].id);
+      if (models.some(function(m){ return m.id === wanted; })) sel.value = wanted;
+      else sel.value = models[0].id;
+    }).catch(function(){ /* 保留页面内置的默认选项 */ });
+  }
+
+  function setApkIdBadge(id){
+    var el = $('idBadge'); if (!el) return;
+    el.textContent = id ? ('ID ' + id) : 'ID —';
+    el.setAttribute('data-copy', id || '');
+    el.title = id ? ('点击复制 APK ID：' + id) : 'APK ID';
+  }
+
+  function renderSummary(s, sec, name){
+    $('fileCard').classList.remove('hidden');
+    state.summary = s; state.security = sec || (s && s.security) || {};
+    state.security.signed = state.security.signed || {};
+    sec = state.security;
+    $('fName').textContent = name || s.label || s.package || 'APK';
+    $('fSub').textContent = (s.package || '') + ' · ' + (s.versionName || '') + ' (' + (s.versionCode || '') + ') · ' + fmt(s.size);
+    var apkId = (state.apk && state.apk.id) || '';
+    setApkIdBadge(apkId);
+    var rows = [
+      ['APK ID', apkId ? ('<span class="mono">' + esc(apkId) + '</span> <button class="btn small" data-copy="' + esc(apkId) + '">复制</button>') : '—'],
+      ['包名', '<code>' + esc(s.package) + '</code>'],
+      ['应用名', esc(s.label || '—')],
+      ['版本', esc(s.versionName) + ' / ' + esc(s.versionCode)],
+      ['SDK', 'min ' + esc(s.minSdk) + ' · target ' + esc(s.targetSdk) + ' · compile ' + esc(s.compileSdk)],
+      ['入口', '<span class="mono">' + esc(s.mainActivity || '—') + '</span>'],
+      ['大小', fmt(s.size) + ' · ' + s.fileCount + ' 个文件'],
+      ['SHA-256', '<span class="mono" title="' + esc(s.sha256) + '">' + esc(shortHash(s.sha256)) + '</span>'],
+      ['Dex', (s.dex ? s.dex.count : 0) + ' 个 · ' + (s.dex ? s.dex.classes : 0) + ' 类 · ' + (s.dex ? s.dex.methods : 0) + ' 方法'],
+      ['字符串', (s.dex ? s.dex.strings : 0) + ' 条'],
+      ['权限', (s.permissions ? s.permissions.length : 0) + ' 个'],
+    ];
+    if (s.certificates && s.certificates[0] && s.certificates[0].sha256){
+      rows.push(['签名', 'v1=' + (sec.signed.v1?'是':'否') + ' v2=' + (sec.signed.v2?'是':'否') + ' v3=' + (sec.signed.v3?'是':'否')]);
+      rows.push(['证书', '<span class="mono" title="' + esc(s.certificates[0].sha256) + '">' + esc(shortHash(s.certificates[0].sha256)) + '</span>']);
+    }
+    $('basic').innerHTML = rows.map(function(r){ return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+    bindCopyButtons($('basic'));
+
+    var ex = sec.exportedComponents || [], dang = sec.dangerousPermissions || [], urls = sec.urls || [], secrets = sec.hardcodedSecrets || [];
+    var flags = sec.manifestFlags || {};
+    var score = '低';
+    if (ex.length > 12 || dang.length > 5 || secrets.length || flags.usesCleartextTraffic === 'true' || flags.debuggable === 'true') score = '中';
+    if (dang.length > 10 || secrets.length > 4 || ex.length > 30) score = '高';
+    $('riskBadge').textContent = score + '风险 · ' + ex.length + ' 导出组件';
+    $('riskBadge').className = 'badge ' + (score==='高'?'red':(score==='中'?'amber':'green'));
+    var lines = [
+      ['导出组件', ex.length + ' 个' + (ex.length ? '（' + ex.slice(0,3).map(function(x){return x.name.split('.').pop();}).join(' / ') + (ex.length>3?'…':'') + '）' : '')],
+      ['敏感权限', dang.length + ' 个' + (dang.length ? '：' + dang.slice(0,4).map(function(x){return x.label;}).join('、') + (dang.length>4?'…':'') : '')],
+      ['明文流量', flags.usesCleartextTraffic === 'true' ? '允许（usesCleartextTraffic=true）' : (flags.usesCleartextTraffic === 'false' ? '禁止' : '未声明')],
+      ['调试/备份', 'debuggable=' + (flags.debuggable || '默认') + ' · allowBackup=' + (flags.allowBackup || '默认')],
+      ['硬编码 URL', urls.length + ' 条'],
+      ['疑似密钥', secrets.length + ' 条'],
+    ];
+    $('risk').innerHTML = lines.map(function(x){
+      return '<div class="riskrow"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>';
+    }).join('');
+  }
+
+  function renderArchive(meta, summary){
+    summary = summary || {};
+    $('fileCard').classList.remove('hidden');
+    $('studioCard').classList.remove('hidden');
+    $('fName').textContent = meta.name || '压缩包';
+    $('fSub').textContent = '压缩包 / 分卷包 · ' + fmt(meta.size) + ' · 可解压与重打包';
+    setApkIdBadge(meta.id || '');
+    var rows = [
+      ['APK ID', meta.id ? ('<span class="mono">' + esc(meta.id) + '</span> <button class="btn small" data-copy="' + esc(meta.id) + '">复制</button>') : '—'],
+      ['类型', (meta.kind === 'archive' ? 'ZIP / 分卷包' : 'APK')],
+      ['文件名', esc(meta.name)],
+      ['大小', fmt(meta.size)],
+      ['SHA-256', '<span class="mono" title="' + esc(meta.sha256) + '">' + esc(shortHash(meta.sha256)) + '</span>'],
+      ['工作区', '<code>work/' + esc(meta.id) + '</code>'],
+    ];
+    $('basic').innerHTML = rows.map(function(r){ return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
+    bindCopyButtons($('basic'));
+    $('riskBadge').textContent = '压缩包';
+    $('riskBadge').className = 'badge amber';
+    $('risk').innerHTML = '<div class="hint" style="padding:6px 0">这是 ZIP / XAPK / APKM / APKS。先在改包工作台解压、编辑，再打包；分卷包可直接点「合并分卷」生成 merged.apk，之后下载重新上传即可继续分析。</div>';
+    $('reportBtn').disabled = true;
+    $('downloadBtn').disabled = true;
+    showStudio(true);
+    refreshStudio();
+  }
+
+  function showStudio(show){
+    $('studioCard').classList.toggle('hidden', !show);
+  }
+
+  function setJobState(text, cls){
+    var b = $('jobState');
+    b.textContent = text;
+    b.className = 'badge' + (cls ? ' ' + cls : '');
+  }
+
+  function blockedAction(msg){ toast(msg || '当前没有可操作的文件'); }
+
+  async function apiAction(payload, method){
+    var r = await fetch('/api/apk/action', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)
+    });
+    if (r.status === 401) { location.href = './'; throw new Error('登录已失效'); }
+    var j = await r.json().catch(function(){ return {}; });
+    if (!r.ok || j.ok === false) throw new Error(j.detail || j.error || ('HTTP ' + r.status));
+    return j;
+  }
+
+  function artifactLink(a){
+    return '/api/apk/artifact?id=' + encodeURIComponent(state.apk.id) + '&path=' + encodeURIComponent(a.path);
+  }
+
+  function renderArtifacts(status){
+    var box = $('artifacts'); box.innerHTML = '';
+    var items = (status && status.artifacts) || [];
+    if (!items.length) {
+      box.innerHTML = '<span class="hint">还没有产物。解包后点「重建 + 签名」。</span>';
+      return;
+    }
+    items.forEach(function(a){
+      var div = document.createElement('div'); div.className = 'artifact';
+      div.innerHTML = '<b>' + esc(a.name) + '</b><small>' + fmt(a.size) + ' · SHA-256 ' + esc(shortHash(a.sha256)) + '</small>' +
+        '<a href="' + artifactLink(a) + '" download>下载</a>';
+      box.appendChild(div);
+    });
+  }
+
+  function renderStudioStatus(status){
+    state.studio.status = status;
+    var dirs = (status && status.dirs) || {};
+    var decoded = Boolean(dirs.decoded);
+    var build = Boolean(dirs.build);
+    $('studioBadge').textContent = decoded ? '已解包 · ' + dirs.decoded.files + ' 文件' : '未解包';
+    $('studioBadge').className = 'badge ' + (decoded ? 'green' : 'amber');
+    if (status && status.disk) {
+      $('studioDisk').textContent = '磁盘可用 ' + fmt(status.disk.free) + ' / ' + fmt(status.disk.total);
+    }
+    $('buildSignBtn').disabled = !decoded;
+    $('zipPackBtn').disabled = !(dirs.extracted);
+    $('verifyBtn').disabled = !(build);
+    renderArtifacts(status);
+  }
+
+  async function refreshStudio(){
+    if (!state.apk) return;
+    showStudio(true);
+    setJobState(state.studio.job ? '运行中' : '空闲', state.studio.job ? 'amber' : '');
+    try{
+      var s = await apiAction({id:state.apk.id, action:'status'});
+      renderStudioStatus(s);
+    }catch(e){
+      $('studioLog').textContent = '状态读取失败：' + e.message;
+    }
+  }
+
+  function setStudioButtons(disabled){
+    ['decodeBtn','browseBtn','buildSignBtn','verifyBtn','mergeBtn','zipExtractBtn','zipPackBtn','patchPick','patchApply','studioRefresh','attachBtn','migrateBtn','migrateSignBtn','migSource','migPaths','migDest','dualCopyLR','dualCopyRL','dualCopySign'].forEach(function(id){
+      var el = $(id); if (el) el.disabled = disabled;
+    });
+    if (!disabled) renderSources();
+  }
+
+  async function startJob(action, extra, label){
+    if (!state.apk) { blockedAction('先上传 APK / ZIP'); return; }
+    if (state.studio.job) { toast('已有任务在运行'); return; }
+    setStudioButtons(true);
+    setJobState('运行中', 'amber');
+    $('studioLog').textContent = '▶ ' + (label || action) + '\n';
+    try{
+      var j = await apiAction(Object.assign({id:state.apk.id, action:action}, extra || {}));
+      if (j.job) {
+        state.studio.job = j.job;
+        pollJob(j.job);
+      } else {
+        setJobState('完成', 'green');
+        setStudioButtons(false);
+        await refreshStudio();
+        toast((label || action) + ' 完成');
+      }
+    }catch(e){
+      setStudioButtons(false);
+      setJobState('失败', 'red');
+      $('studioLog').textContent += '✗ ' + e.message + '\n';
+      toast(e.message);
+    }
+  }
+
+  async function pollJob(jobId){
+    if (state.studio.job !== jobId) return;
+    clearTimeout(state.studio.timer);
+    try{
+      var r = await fetch('/api/apk/job?job=' + encodeURIComponent(jobId), {cache:'no-store'});
+      if (r.status === 401) { location.href = './'; return; }
+      // 4xx 是终态（如 job 不存在/已被清理），重试没有意义，直接停并提示
+      if (r.status >= 400 && r.status < 500) {
+        state.studio.job = null;
+        setStudioButtons(false);
+        setJobState('已终止', 'red');
+        $('studioLog').textContent += '\n任务查询被拒绝（HTTP ' + r.status + '），已停止轮询。\n';
+        return;
+      }
+      var j = await r.json();
+      if (!r.ok || j.ok === false) throw new Error(j.detail || j.error || ('HTTP ' + r.status));
+      $('studioLog').textContent = j.log || '';
+      var el = $('studioLog'); el.scrollTop = el.scrollHeight;
+      if (j.status === 'ok' || j.status === 'error') {
+        state.studio.job = null;
+        setStudioButtons(false);
+        setJobState(j.status === 'ok' ? '完成' : '失败', j.status === 'ok' ? 'green' : 'red');
+        await refreshStudio();
+        if (j.status === 'error') toast('任务失败：' + (j.error || ''));
+        else {
+          var msg = '任务完成';
+          if (j.result && j.result.sign && j.result.sign.artifact) msg = '已重建并签名：' + j.result.sign.artifact.name;
+          else if (j.result && j.result.artifact) msg = '已生成：' + j.result.artifact.name;
+          toast(msg);
+        }
+        return;
+      }
+      state.studio.timer = setTimeout(function(){ pollJob(jobId); }, 1200);
+    }catch(e){
+      $('studioLog').textContent += '\n轮询失败：' + e.message;
+      state.studio.timer = setTimeout(function(){ pollJob(jobId); }, 2500);
+    }
+  }
+
+  async function loadDir(sub){
+    var j = await apiAction({id:state.apk.id, action:'browse', sub:sub || ''});
+    state.studio.sub = j.sub || '';
+    state.studio.browse = j;
+    state.studio.searching = false;
+    state.studio.searchResult = null;
+    renderBrowse();
+  }
+
+  function renderBrowse(){
+    var j = state.studio.browse || {dirs:[], files:[]};
+    // 面包屑：当前路径按段渲染成可点击链接，点任意一段跳到该目录（比只显示一行文本好用）
+    var root = $('fmRoot');
+    root.textContent = '';
+    root.title = '/' + (j.sub || '');
+    var parts = String(j.sub || '').split('/').filter(Boolean);
+    var segLink = function(label, target){
+      var a = document.createElement('a');
+      a.textContent = label;
+      a.addEventListener('click', function(){ loadDir(target).catch(function(e){ toast(e.message); }); });
+      return a;
+    };
+    root.appendChild(segLink('/', ''));
+    var acc = [];
+    parts.forEach(function(p){
+      acc.push(p);
+      var sep = document.createElement('i'); sep.textContent = '/';
+      root.appendChild(sep);
+      root.appendChild(segLink(p, acc.join('/')));
+    });
+    var filter = ($('fmSearch').value || '').trim().toLowerCase();
+    var list = $('fmList'); list.innerHTML = '';
+    var addRow = function(name, path, isDir, size){
+      if (filter && name.toLowerCase().indexOf(filter) < 0) return;
+      var b = document.createElement('button'); b.className = 'fm-row' + (isDir ? ' dir' : '');
+      b.innerHTML = '<span>' + (isDir ? '▸' : '▤') + '</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(name) + '</span>' +
+        (isDir ? '' : '<small>' + fmt(size) + '</small>');
+      b.addEventListener('click', function(){
+        if (isDir) { loadDir(path).catch(function(e){ toast(e.message); }); }
+        else { loadFile(path).catch(function(e){ toast(e.message); }); }
+      });
+      list.appendChild(b);
+    };
+    if (j.sub && !filter) addRow('..', j.parent, true, 0);
+    (j.dirs || []).forEach(function(d){ addRow(d.name, d.path, true, 0); });
+    (j.files || []).forEach(function(f){ addRow(f.name, f.path, false, f.size); });
+    if (!list.children.length) {
+      list.innerHTML = '<div class="hint" style="padding:10px">' + (filter ? '没有匹配项' : '空目录') + '</div>';
+    }
+  }
+
+  async function loadFile(path, line){
+    var j = await apiAction({id:state.apk.id, action:'read', path:path});
+    state.studio.jumpLine = line || 0;
+    $('fmPath').textContent = path;
+    $('fmMeta').textContent = fmt(j.size) + ' · ' + (j.binary ? '二进制 / Base64' : '文本');
+    $('fmEditor').value = j.text != null ? j.text : (j.base64 || '');
+    $('fmEditor').readOnly = false;
+    // orig 保存加载时的原文，用来判断「未保存」
+    state.studio.edit = { path:path, binary:Boolean(j.binary), orig:$('fmEditor').value };
+    syncLinesNow();
+    markDirty();
+    if (line) jumpToLine(line);
+    $('fmHint').textContent = j.binary ? '二进制文件以 Base64 显示，保存会按 Base64 写回。Ctrl / ⌘ + S 保存。' : '文本文件，保存前自动留 .bak。Ctrl / ⌘ + S 保存，或点「保存 + 重建签名」。';
+  }
+
+  // 行号栏：万行文件每次击键都重建会掉帧，改成 120ms 防抖；打开/替换后立即同步一次
+  var lineTimer = 0;
+  function syncLinesNow(){
+    clearTimeout(lineTimer);
+    var ed = $('fmEditor');
+    var total = ed.value.split('\n').length;
+    var out = [];
+    for (var i = 1; i <= total; i++) out.push(String(i));
+    $('fmLines').textContent = out.join('\n');
+    $('fmLines').scrollTop = ed.scrollTop;
+  }
+  function scheduleSyncLines(){
+    clearTimeout(lineTimer);
+    lineTimer = setTimeout(syncLinesNow, 120);
+  }
+  /** 「未保存」提示：编辑内容与加载时不一致就高亮保存按钮 */
+  function markDirty(){
+    var ed = state.studio.edit;
+    var btn = $('fmSave');
+    if (!btn) return;
+    btn.classList.toggle('dirty', !!(ed && ed.orig !== $('fmEditor').value));
+  }
+
+  function jumpToLine(line){
+    var ed = $('fmEditor');
+    var lines = ed.value.split('\n');
+    var idx = Math.max(0, Math.min(line - 1, lines.length - 1));
+    var start = 0;
+    for (var i = 0; i < idx; i++) start += lines[i].length + 1;
+    ed.focus();
+    ed.setSelectionRange(start, start + lines[idx].length);
+    var lh = 19.8;
+    ed.scrollTop = Math.max(0, (idx - 3) * lh);
+    $('fmLines').scrollTop = ed.scrollTop;
+  }
+
+  async function searchWorkspace(){
+    if (!state.apk) { blockedAction('先上传 APK / ZIP'); return; }
+    var query = ($('fmGrep').value || '').trim();
+    if (!query) { toast('先输入要搜索的类名、方法名或字符串'); return; }
+    try{
+      var j = await apiAction({id:state.apk.id, action:'search', sub:'decoded', query:query, limit:200});
+      state.studio.searching = true;
+      state.studio.searchResult = j;
+      renderSearch();
+    }catch(e){ toast('搜索失败：' + e.message); }
+  }
+
+  function renderSearch(){
+    var j = state.studio.searchResult || {matches:[],scannedFiles:0,truncated:false};
+    var list = $('fmList'); list.innerHTML = '';
+    var head = document.createElement('div');
+    head.className = 'hint';
+    head.style.padding = '4px 6px 8px';
+    head.textContent = '“' + (j.query || '') + '” 命中 ' + (j.matches || []).length + ' 处 · 扫描 ' + (j.scannedFiles || 0) + ' 个文件' + (j.truncated ? '（已截断）' : '');
+    list.appendChild(head);
+    (j.matches || []).forEach(function(m){
+      var b = document.createElement('button');
+      b.className = 'fm-hit';
+      b.innerHTML = '<b>' + esc(m.path) + ':' + esc(m.line) + '</b><span>' + esc(m.text || '') + '</span>';
+      b.addEventListener('click', function(){ loadFile(m.path, m.line).catch(function(e){ toast(e.message); }); });
+      list.appendChild(b);
+    });
+    if (!(j.matches || []).length) {
+      list.innerHTML += '<div class="hint" style="padding:10px">没有命中。换一个类名、方法名或更短的字符串。</div>';
+    }
+  }
+
+  async function openPath(){
+    var path = ($('fmOpenPath').value || '').trim();
+    if (!path) return;
+    try{
+      if (path.charAt(path.length - 1) === '/') await loadDir(path.slice(0, -1));
+      else await loadFile(path);
+    }catch(e){ toast('打开失败：' + e.message); }
+  }
+
+  function replaceInEditor(all){
+    var find = $('fmFind').value;
+    if (!find) { toast('先输入要查找的内容'); return; }
+    if (!state.studio.edit) { toast('先选择一个文件'); return; }
+    if (state.studio.edit.binary) { toast('二进制文件不做文本替换'); return; }
+    var ed = $('fmEditor');
+    var text = ed.value;
+    var total = text.split(find).length - 1;
+    if (!total) { $('fmFindInfo').textContent = '没有命中'; return; }
+    var rep = $('fmReplace').value || '';
+    if (all) {
+      ed.value = text.split(find).join(rep);
+      $('fmFindInfo').textContent = '已替换 ' + total + ' 处，尚未保存';
+    } else {
+      var idx = text.indexOf(find, ed.selectionStart || 0);
+      if (idx < 0) idx = text.indexOf(find);
+      ed.value = text.slice(0, idx) + rep + text.slice(idx + find.length);
+      ed.selectionStart = ed.selectionEnd = idx + rep.length;
+      $('fmFindInfo').textContent = '已替换 1 / ' + total + ' 处，尚未保存';
+    }
+    syncLinesNow();
+    markDirty();
+  }
+
+  async function saveAndBuild(){
+    if (!state.studio.edit) { toast('先选择一个文件'); return; }
+    if (!(await saveFile(true))) return;
+    $('fileModal').classList.remove('open');
+    startJob('build-sign', {}, '保存后重建 + 签名');
+  }
+
+  async function saveFile(silent){
+    if (!state.apk || !state.studio.edit) { toast('先选择文件'); return false; }
+    var path = state.studio.edit.path;
+    var content = $('fmEditor').value;
+    try{
+      var r = await apiAction({id:state.apk.id, action:'write', path:path, content:content,
+        encoding:state.studio.edit.binary ? 'base64' : 'text'});
+      if (!silent) toast('已保存 ' + path);
+      $('fmMeta').textContent = fmt(r.size) + ' · ' + (state.studio.edit.binary ? '二进制 / Base64' : '文本');
+      // 保存成功后原文同步为当前内容，「未保存」高亮撤销
+      if (state.studio.edit) state.studio.edit.orig = content;
+      markDirty();
+      await refreshStudio();
+      return true;
+    }catch(e){ toast('保存失败：' + e.message); return false; }
+  }
+
+  function focusAiEdit(){
+    if (!state.apk) { blockedAction('先上传 APK / ZIP'); return; }
+    var input = $('input');
+    input.focus();
+    if (!input.value.trim()) input.value = '直接改包：';
+    input.scrollIntoView({behavior:'smooth', block:'center'});
+    toast('直接说改哪个文件、哪段逻辑；AI 会定位并改，再重建签名');
+  }
+
+  async function openBrowser(){
+    if (!state.apk) { blockedAction('先上传 APK / ZIP'); return; }
+    $('fileModal').classList.add('open');
+    try { await loadDir(''); } catch(e) { toast(e.message); }
+  }
+
+  async function newFile(){
+    if (!state.apk) return;
+    var path = await dsPrompt('新建文件路径（相对工作区）', state.studio.sub ? state.studio.sub + '/new.txt' : 'new.txt', '创建');
+    if (!path) return;
+    try{
+      await apiAction({id:state.apk.id, action:'write', path:path, content:''});
+      toast('已创建 ' + path);
+      await loadDir(state.studio.sub);
+      await loadFile(path);
+    }catch(e){ toast(e.message); }
+  }
+
+  async function deleteFile(){
+    if (!state.studio.edit) { toast('先选择文件'); return; }
+    if (!(await dsConfirm('删除 ' + state.studio.edit.path + '？保存前会自动留一份 .bak。', '删除'))) return;
+    try{
+      await apiAction({id:state.apk.id, action:'delete', path:state.studio.edit.path});
+      state.studio.edit = null;
+      $('fmEditor').value = '';
+      $('fmPath').textContent = '未选择文件'; $('fmMeta').textContent = '';
+      markDirty();
+      toast('已删除');
+      await loadDir(state.studio.sub);
+      await refreshStudio();
+    }catch(e){ toast(e.message); }
+  }
+
+  function patchTarget(){
+    var target = ($('patchPath').value || '').trim();
+    if (!target || target.indexOf('..') >= 0 || target.charAt(0) === '/') {
+      toast('先填写 APK 内路径，不能以 / 开头，也不能包含 ..'); return '';
+    }
+    return target;
+  }
+
+  function storePatch(file){
+    var target = patchTarget();
+    if (!target || !file) return;
+    var reader = new FileReader();
+    reader.onload = async function(){
+      try{
+        await apiAction({id:state.apk.id, action:'write', path:'patches/' + target,
+          content:String(reader.result || '').split(',')[1] || '', encoding:'base64'});
+        $('studioLog').textContent += '\n已放入 patches/' + target + '（' + fmt(file.size) + '）\n';
+        toast('已放入 patches/' + target);
+      }catch(e){ toast(e.message); }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function patchPick(){
+    if (!state.apk) { blockedAction('先上传 APK / ZIP'); return; }
+    if (!patchTarget()) return;
+    $('patchFile').click();
+  }
+
+  function renderRecentItem(it){
+    var b = document.createElement('button');
+    b.innerHTML = '<b>' + esc(it.name) + '</b><small>' + esc((it.summary && it.summary.package) || (it.kind === 'archive' ? '压缩包' : '')) + ' · ' + fmt(it.size) + '</small>';
+    b.addEventListener('click', function(){ openApk(it); });
+    return b;
+  }
+
+
+  function newSessionId(){
+    return 'apk-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);
+  }
+
+  function ensureSession(){
+    if (!state.sessions) state.sessions = [];
+    if (state.activeSession) {
+      var cur = state.sessions.filter(function(s){ return s.id === state.activeSession; })[0];
+      if (cur) return cur;
+    }
+    var s = { id:newSessionId(), history:[], log:[], updatedAt:Date.now() };
+    state.sessions.push(s);
+    state.activeSession = s.id;
+    state.convId = s.id;
+    return s;
+  }
+
+  function sessionTitle(s){
+    var u = (s.log || []).filter(function(m){ return m.role === 'user'; })[0];
+    var t = u ? String(u.content || '').replace(/\s+/g, ' ').trim() : '';
+    return t ? t.slice(0, 18) : '新对话';
+  }
+
+  function updateHistBadge(){
+    var el = $('histBadge');
+    var n = (state.sessions || []).filter(function(s){ return s.log && s.log.length; }).length;
+    if (!n && state.log.length) n = 1;
+    if (el) el.textContent = '会话 ' + n;
+  }
+
+  function renderSessions(){
+    var bar = $('sessbar'); if (!bar) return;
+    bar.innerHTML = '';
+    if (!state.apk) {
+      bar.innerHTML = '<span style="color:var(--muted);font-size:11.5px">上传 APK 后可以保存多段独立对话</span>';
+      return;
+    }
+    (state.sessions || []).forEach(function(s, i){
+      if (!s.log || !s.log.length) {
+        if (s.id !== state.activeSession) return;
+      }
+      var b = document.createElement('button');
+      b.className = s.id === state.activeSession ? 'active' : '';
+      b.title = sessionTitle(s);
+      b.innerHTML = '<span class="si">' + (i + 1) + '</span>' + esc(sessionTitle(s));
+      b.addEventListener('click', function(){ switchSession(s.id); });
+      bar.appendChild(b);
+    });
+    var nb = document.createElement('button');
+    nb.className = 'new';
+    nb.textContent = '＋ 新对话';
+    nb.addEventListener('click', newChat);
+    bar.appendChild(nb);
+  }
+
+  function renderEmptyChat(){
+    $('msgs').innerHTML = '<div class="empty" id="empty"><div class="big">◈</div>APK 已加载。<br>可以直接问，也可以直接让 AI 改 Smali / XML：说清改哪个文件、哪段逻辑，AI 会定位、修改、重建签名。</div>';
+    renderSuggest();
+  }
+
+  function renderLog(){
+    $('msgs').innerHTML = '';
+    if (!state.log.length) { renderEmptyChat(); return; }
+    state.log.forEach(function(m){
+      if (m.role === 'user') { addUser(m.content); return; }
+      var b = addAssistant();
+      var think = b.querySelector('.think'), thinkBody = b.querySelector('.thinkbody');
+      if (m.reasoning) {
+        think.classList.remove('hidden');
+        thinkBody.textContent = m.reasoning;
+        var det = think.querySelector('details'); if (det) det.open = true;
+      }
+      var tools = b.querySelector('.tools');
+      (m.tools || []).forEach(function(t){
+        var card = document.createElement('div'); card.className = 'toolcard';
+        card.innerHTML = '<b>' + esc(t.name) + '</b> · ' + esc(JSON.stringify(t.args || {}).slice(0,160)) +
+          (t.result ? '<pre>' + esc(String(t.result).slice(0,1200)) + '</pre>' : '');
+        tools.appendChild(card);
+      });
+      b.querySelector('.answer').innerHTML = md(m.content || '');
+      if (!m.content) b.querySelector('.answer').innerHTML = '<span style="color:var(--muted)">没有文字结论</span>';
+    });
+    renderSuggest();
+    scrollBottom();
+  }
+
+  // 会话本地存储键：压缩包没有 SHA-256（上传响应里是空串），
+  // 全部用空 sha256 会让所有压缩包共享同一份聊天历史，必须回退到 APK id
+  function histKey(){ return LS + ':' + (state.apk && (state.apk.sha256 || state.apk.id)); }
+
+  function clearChat(){
+    state.history = [];
+    state.log = [];
+    state.convId = '';
+    state.sessions = [];
+    state.activeSession = '';
+    ensureSession();
+    renderEmptyChat();
+    renderSessions();
+    updateHistBadge();
+  }
+
+  async function clearLocalHistory(){
+    if (!state.apk) { toast('先上传 APK'); return; }
+    if (state.busy || state.remoteGenerating) { toast('等这一轮生成结束再清空'); return; }
+    if (!(await dsConfirm('清空这个 APK 的全部对话？云端记录和本地记录都会删除，服务器上的 APK 和工作区不会删。', '清空'))) return;
+    var ids = (state.sessions || []).map(function(s){ return s.id; }).filter(Boolean);
+    try { localStorage.removeItem(histKey()); } catch(e) {}
+    clearChat();
+    toast('本地已清空，正在删除云端…');
+    var failed = 0;
+    for (var i = 0; i < ids.length; i++) {
+      try{
+        var r = await fetch('/api/conversations/' + encodeURIComponent(ids[i]), { method:'DELETE' });
+        if (r.status !== 404 && !r.ok) failed += 1;
+      }catch(e){ failed += 1; }
+    }
+    toast(failed ? ('云端有 ' + failed + ' 段没删掉，可稍后重试') : '云端和本地对话已清空');
+  }
+
+  function newChat(){
+    if (state.busy) { toast('等这一轮回答结束再开新对话'); return; }
+    if (!state.apk) { toast('先上传 APK'); return; }
+    ensureSession();
+    if (!state.log.length) { toast('当前已经是新对话'); return; }
+    saveHistory();
+    var s = { id:newSessionId(), history:[], log:[], updatedAt:Date.now() };
+    state.sessions.push(s);
+    state.activeSession = s.id;
+    state.convId = s.id;
+    state.history = [];
+    state.log = [];
+    renderEmptyChat();
+    renderSessions();
+    updateHistBadge();
+    $('input').focus();
+  }
+
+  function switchSession(id){
+    if (state.busy) { toast('等这一轮回答结束再切换'); return; }
+    if (id === state.activeSession) return;
+    saveHistory();
+    var s = (state.sessions || []).filter(function(x){ return x.id === id; })[0];
+    if (!s) return;
+    state.activeSession = s.id;
+    state.convId = s.id;
+    state.history = Array.isArray(s.history) ? s.history.slice(-24) : [];
+    state.log = Array.isArray(s.log) ? s.log.slice(-24) : [];
+    renderLog();
+    renderSessions();
+    updateHistBadge();
+  }
+
+  function persistSessions(){
+    try{
+      if (!state.apk) return;
+      var keep = state.sessions.filter(function(x){ return x.log && x.log.length; }).slice(-20);
+      var active = state.sessions.filter(function(x){ return x.id === state.activeSession; })[0];
+      if (active && keep.indexOf(active) < 0) keep.push(active);
+      state.sessions = keep;
+      localStorage.setItem(histKey(), JSON.stringify({ version:2, active:state.activeSession, sessions:state.sessions }));
+    }catch(e){}
+  }
+
+  function saveHistory(){
+    if (!state.apk) return;
+    var s = ensureSession();
+    s.history = state.history.slice(-24);
+    s.log = state.log.slice(-24);
+    s.updatedAt = Date.now();
+    persistSessions();
+    renderSessions();
+    updateHistBadge();
+  }
+
+  var syncTimers = {};
+
+  function scheduleSync(id, ms){
+    if (!id) return;
+    clearTimeout(syncTimers[id]);
+    syncTimers[id] = setTimeout(function(){
+      delete syncTimers[id];
+      syncSession(id);
+    }, Math.max(500, ms || 0));
+  }
+
+  /** 把服务端会话合并回本地：关网页后服务端仍在生成，重新打开时靠这个补全 */
+  function mergeServerMessages(session, conv){
+    var server = (conv.messages || []).filter(function(m){ return m && (m.role === 'user' || m.role === 'assistant'); });
+    var old = session.log || [];
+    var out = [], oi = 0, changed = false;
+    server.forEach(function(m){
+      if (m.role === 'user') {
+        var u = -1;
+        for (var j = oi; j < old.length; j++) if (old[j].role === 'user') { u = j; break; }
+        if (u >= 0) { out.push(old[u]); oi = u + 1; }
+        else { out.push({ role:'user', content:String(m.content || '') }); oi = old.length; changed = true; }
+        return;
+      }
+      var a = -1;
+      for (var k = oi; k < old.length; k++) if (old[k].role === 'assistant') { a = k; break; }
+      var item = a >= 0 ? old[a] : { role:'assistant', content:'', reasoning:'', tools:[] };
+      var content = String(m.content || '');
+      var reasoning = String(m.reasoning || '');
+      if (content && content.length >= String(item.content || '').length && content !== item.content) { item.content = content; changed = true; }
+      if (reasoning && reasoning.length >= String(item.reasoning || '').length && reasoning !== item.reasoning) { item.reasoning = reasoning; changed = true; }
+      if (!Array.isArray(item.tools)) item.tools = [];
+      out.push(item);
+      if (a >= 0) oi = a + 1;
+    });
+    // 服务端还没有的本地消息（例如刚发出、尚未落库）接在后面
+    if (oi < old.length) out = out.concat(old.slice(oi));
+    if (out.length !== old.length) changed = true;
+    session.log = out;
+    var hist = server.filter(function(m){ return String(m.content || '').length; }).map(function(m){ return { role:m.role, content:String(m.content || '') }; });
+    if (hist.length) session.history = hist.slice(-24);
+    return changed;
+  }
+
+  async function syncSession(id){
+    if (!state.apk || !id) return;
+    var session = (state.sessions || []).filter(function(s){ return s.id === id; })[0];
+    if (!session) return;
+    try{
+      var r = await fetch('/api/conversations/' + encodeURIComponent(id), { cache:'no-store' });
+      if (!r.ok) return;
+      var j = await r.json();
+      var conv = j && j.conversation;
+      if (!conv) return;
+      var changed = mergeServerMessages(session, conv);
+      session.updatedAt = Date.now();
+      persistSessions();
+      var generating = (conv.messages || []).some(function(m){ return m && m.generating; });
+      if (session.id === state.activeSession) state.remoteGenerating = generating;
+      if (changed && session.id === state.activeSession && !state.busy) {
+        state.history = session.history.slice(-24);
+        state.log = session.log.slice(-24);
+        renderLog();
+        updateHistBadge();
+      }
+      if (generating) {
+        if (session.id === state.activeSession) {
+          $('chatSub').textContent = '服务器仍在生成 · 可以关闭页面，完成后回来查看';
+        }
+        scheduleSync(session.id, 2000);
+      } else if (session.id === state.activeSession) {
+        state.remoteGenerating = false;
+        $('chatSub').textContent = '上传 APK 后即可调用 apk_* 工具阅读或修改包内容';
+      }
+    }catch(e){}
+  }
+
+  function convToSession(conv, i){
+    var s = { id:conv.id, history:[], log:[], updatedAt:Number(conv.updatedAt) || Date.now() - (i || 0) * 1000 };
+    mergeServerMessages(s, conv);
+    return s;
+  }
+
+  function setCloudBadge(text, title){
+    var el = $('cloudBadge');
+    if (!el) return;
+    el.textContent = text;
+    if (title) el.title = title;
+  }
+
+  async function syncCloudSessions(){
+    if (!state.apk || state.apk.kind === 'archive') { setCloudBadge('☁ 未启用', '打开 APK 后启用云端同步'); return; }
+    setCloudBadge('☁ 同步中', '正在从服务端拉取这个 APK 的对话');
+    try{
+      var localIds = (state.sessions || []).map(function(s){ return s.id; }).filter(Boolean).slice(-50);
+      if (localIds.length) {
+        await fetch('/api/conversations/bind', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ apk_id:state.apk.id, ids:localIds }),
+        }).catch(function(){});
+      }
+      var r = await fetch('/api/conversations?apk_id=' + encodeURIComponent(state.apk.id), { cache:'no-store' });
+      if (r.status === 401) { location.href = './'; return; }
+      if (!r.ok) { setCloudBadge('☁ 失败', '服务端会话列表读取失败'); return; }
+      var j = await r.json();
+      var list = (j.conversations || []).filter(function(c){ return c && c.id && Array.isArray(c.messages); });
+      if (!list.length) { setCloudBadge('☁ 已同步', '暂无云端对话'); return; }
+      var activeBefore = state.activeSession;
+      list.forEach(function(conv, i){
+        var existing = (state.sessions || []).filter(function(s){ return s.id === conv.id; })[0];
+        if (existing) {
+          mergeServerMessages(existing, conv);
+          existing.updatedAt = Number(conv.updatedAt) || Date.now();
+        } else {
+          state.sessions.push(convToSession(conv, i));
+        }
+      });
+      // 按最近更新排序，最多保留 30 段，避免云端/本地无限增长
+      state.sessions = state.sessions.filter(function(s){ return s.log && s.log.length; }).sort(function(a,b){
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      }).slice(0, 30);
+      var active = (state.sessions || []).filter(function(s){ return s.id === activeBefore; })[0];
+      var switched = false;
+      if (!active) {
+        active = state.sessions[0];
+        if (active) {
+          state.activeSession = active.id;
+          state.convId = active.id;
+          switched = true;
+        }
+      }
+      if (active) {
+        var changed = mergeServerMessages(active, list.filter(function(c){ return c.id === active.id; })[0] || { messages:[] });
+        if (switched || changed || !state.log.length) {
+          state.history = active.history.slice(-24);
+          state.log = active.log.slice(-24);
+          renderLog();
+        }
+        state.remoteGenerating = (active.log || []).length === 0 ? false : state.remoteGenerating;
+      }
+      persistSessions();
+      renderSessions();
+      updateHistBadge();
+      if (state.activeSession) syncSession(state.activeSession);
+      setCloudBadge('☁ 已同步', '云端和本地已合并');
+    }catch(e){ setCloudBadge('☁ 失败', e && e.message ? e.message : '云端同步失败'); }
+  }
+
+  function renderSuggest(){
+    var list = [
+      '先给我这个 APK 的完整逆向概览：它做什么、入口和关键类在哪',
+      '直接改包：搜索启动页 Activity 的 Smali，按我的要求改完后重建签名',
+      '搜索所有硬编码的测试域名，替换成 https://example.com，再重建签名',
+      '把 res/values/strings.xml 里的应用名改成“测试版”，重建签名并验签',
+      '列出导出组件，逐个评估有没有被外部调用的风险',
+      '分析混淆程度：哪些类名被保留、哪些被混淆，关键逻辑在哪些类',
+    ];
+    var box = $('suggest'); box.innerHTML = '';
+    if (!state.apk || state.apk.kind === 'archive') { box.innerHTML = '<span style="color:var(--muted);font-size:12px;padding:8px 0">压缩包请先用工作台解压或合并</span>'; return; }
+    list.forEach(function(q){
+      var b = document.createElement('button'); b.className = 'chip'; b.textContent = q;
+      b.addEventListener('click', function(){ $('input').value = q; send(); });
+      box.appendChild(b);
+    });
+  }
+
+  function sourcesKey(){
+    if (!state.apk) return '';
+    return 'ds-apk-sources.v1:' + (state.apk.sha256 || state.apk.id);
+  }
+
+  function loadSources(){
+    state.sources = [];
+    try{
+      var raw = localStorage.getItem(sourcesKey());
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) state.sources = arr.filter(function(x){ return x && x.id; });
+      }
+    }catch(e){ state.sources = []; }
+    renderSources();
+  }
+
+  function saveSources(){
+    try{ if (state.apk) localStorage.setItem(sourcesKey(), JSON.stringify(state.sources.slice(0, 20))); }catch(e){}
+  }
+
+  function renderSources(){
+    var box = $('sourceList'), sel = $('migSource');
+    if (!box || !sel) return;
+    box.innerHTML = '';
+    sel.innerHTML = '';
+    if (!state.sources.length) {
+      box.innerHTML = '<span class="hint">还没有追加 APK</span>';
+      sel.innerHTML = '<option value="">先追加一个 APK</option>';
+      $('migrateBtn').disabled = true;
+      $('migrateSignBtn').disabled = true;
+      renderPanes();
+      return;
+    }
+    state.sources.forEach(function(src){
+      var tag = document.createElement('span'); tag.className = 'source-tag';
+      tag.title = 'APK ID：' + src.id;
+      tag.innerHTML = '<b>' + esc(src.name || src.id) + '</b>' +
+        (src.package ? '<span style="opacity:.65">' + esc(src.package) + '</span>' : '') +
+        '<button class="sid dec" title="解包这个源 APK">解包</button>' +
+        '<button class="sid" data-copy="' + esc(src.id) + '" title="复制源 APK ID">ID</button>' +
+        '<button class="rm" title="从项目移除" style="background:none;border:0;color:var(--red);cursor:pointer;padding:0 1px">×</button>';
+      bindCopyButtons(tag);
+      tag.querySelector('.rm').addEventListener('click', function(){
+        state.sources = state.sources.filter(function(x){ return x.id !== src.id; });
+        saveSources(); renderSources();
+      });
+      var decBtn = tag.querySelector('.dec');
+      if (decBtn) decBtn.addEventListener('click', function(){ decodeSource(src.id, decBtn); });
+      box.appendChild(tag);
+      var opt = document.createElement('option');
+      opt.value = src.id;
+      opt.textContent = (src.name || src.id) + (src.package ? ' · ' + src.package : '');
+      sel.appendChild(opt);
+    });
+    $('migrateBtn').disabled = false;
+    $('migrateSignBtn').disabled = false;
+    renderPanes();
+  }
+
+  function waitJobSimple(jobId, label){
+    return new Promise(function(resolve, reject){
+      var tries = 0;
+      function tick(){
+        fetch('/api/apk/job?job=' + encodeURIComponent(jobId), {cache:'no-store'})
+          .then(function(r){
+            if (r.status === 401) { location.href = './'; throw new Error('登录已失效'); }
+            return r.json();
+          })
+          .then(function(j){
+            if (!j || j.ok === false) throw new Error((j && (j.detail || j.error)) || '任务读取失败');
+            if (j.log) { $('studioLog').textContent = j.log; $('studioLog').scrollTop = $('studioLog').scrollHeight; }
+            if (j.status === 'ok') { resolve(j); return; }
+            if (j.status === 'error') { reject(new Error(j.error || '任务失败')); return; }
+            tries += 1;
+            if (tries > 400) { reject(new Error('任务超过等待时间，仍在后台运行')); return; }
+            setTimeout(tick, 1200);
+          })
+          .catch(reject);
+      }
+      $('studioLog').textContent += '▶ ' + (label || '任务') + '\n';
+      tick();
+    });
+  }
+
+  async function ensureSourceDecoded(sourceId){
+    var st = await apiAction({id:sourceId, action:'status'});
+    if (st && st.dirs && st.dirs.decoded) return;
+    $('studioLog').textContent += '源 APK 还没解包，先解包源 APK…\n';
+    var j = await apiAction({id:sourceId, action:'decode'});
+    if (j.job) await waitJobSimple(j.job, '解包源 APK');
+    else if (!j.decoded) throw new Error('源 APK 解包失败');
+  }
+
+  async function decodeSource(id, btn){
+    var orig = btn ? btn.textContent : '解包';
+    try{
+      if (btn){ btn.disabled = true; btn.textContent = '检查…'; }
+      var st = await apiAction({id:id, action:'status'});
+      if (st && st.dirs && st.dirs.decoded){
+        if (btn){ btn.textContent = '已解包'; btn.disabled = false; }
+        toast('该源 APK 已解包');
+        return;
+      }
+      if (btn) btn.textContent = '解包中…';
+      $('studioLog').textContent += '▶ 解包源 APK ' + id + '\n';
+      var j = await apiAction({id:id, action:'decode'});
+      if (j.job) await waitJobSimple(j.job, '解包源 APK');
+      else if (!j.decoded) throw new Error('源 APK 解包失败');
+      if (btn){ btn.textContent = '已解包'; btn.disabled = false; }
+      toast('源 APK 解包完成');
+    }catch(e){
+      if (btn){ btn.textContent = orig; btn.disabled = false; }
+      toast('解包失败：' + (e && e.message ? e.message : e));
+    }
+  }
+
+  function projectApks(){
+    var out = [];
+    if (state.apk && state.apk.kind !== 'archive') {
+      out.push({ id:state.apk.id, name:state.apk.name || state.apk.id,
+        package:(state.apk.summary && state.apk.summary.package) || '', target:true });
+    }
+    (state.sources || []).forEach(function(s){
+      if (!s.id || out.some(function(x){ return x.id === s.id; })) return;
+      out.push({ id:s.id, name:s.name || s.id, package:s.package || '', target:false });
+    });
+    return out;
+  }
+
+  function paneMeta(id){
+    return projectApks().filter(function(x){ return x.id === id; })[0] || null;
+  }
+
+  function ensurePanes(){
+    if (!state.pane) {
+      state.pane = {
+        left:{ apk:'', path:'', sel:'', items:null, loaded:'', error:'' },
+        right:{ apk:'', path:'', sel:'', items:null, loaded:'', error:'' }
+      };
+    }
+    var apks = projectApks();
+    var ids = apks.map(function(x){ return x.id; });
+    var p = state.pane;
+    if (!ids.length) { p.left.apk = ''; p.right.apk = ''; return; }
+    if (!ids.includes(p.right.apk)) { p.right.apk = state.apk.id; p.right.path = ''; p.right.sel = ''; p.right.items = null; }
+    if (!ids.includes(p.left.apk) || p.left.apk === p.right.apk) {
+      var first = apks.filter(function(x){ return x.id !== p.right.apk; })[0];
+      p.left.apk = first ? first.id : '';
+      p.left.path = ''; p.left.sel = ''; p.left.items = null;
+    }
+  }
+
+  function paneSelect(side, sel, value, placeholder){
+    sel.innerHTML = '';
+    var opt = document.createElement('option');
+    opt.value = ''; opt.textContent = placeholder || '未选择';
+    sel.appendChild(opt);
+    projectApks().forEach(function(x){
+      var o = document.createElement('option');
+      o.value = x.id;
+      o.textContent = (x.target ? '目标 · ' : '') + (x.name || x.id) + (x.package ? ' · ' + x.package : '');
+      sel.appendChild(o);
+    });
+    sel.value = value || '';
+    sel.onchange = function(){
+      var p = state.pane[side];
+      p.apk = sel.value; p.path = ''; p.sel = ''; p.items = null; p.loaded = ''; p.error = '';
+      loadPane(side, true);
+    };
+  }
+
+  function panePathText(side){
+    var p = state.pane[side];
+    var el = $(side === 'left' ? 'paneLeftPath' : 'paneRightPath');
+    if (el) el.textContent = p.path ? '/' + p.path : '/';
+  }
+
+  function renderPane(side){
+    var p = state.pane[side];
+    if (!p) return;
+    var list = $(side === 'left' ? 'paneLeftList' : 'paneRightList');
+    if (!list) return;
+    panePathText(side);
+    list.innerHTML = '';
+    if (!p.apk) {
+      list.innerHTML = '<div class="pane-empty">先在「项目内 APK」追加一个 APK，或在上面选择左右栏 APK。</div>';
+      return;
+    }
+    if (p.error) {
+      list.innerHTML = '<div class="pane-empty">' + esc(p.error) + '<br>如果还没解包，点上面的「解包」。</div>';
+      return;
+    }
+    var items = p.items;
+    if (!items) { list.innerHTML = '<div class="pane-empty">加载中…</div>'; return; }
+    if (p.path) {
+      var up = document.createElement('div');
+      up.className = 'pane-item dir'; up.textContent = '..';
+      up.addEventListener('click', function(){
+        p.path = items.parent || ''; p.sel = ''; loadPane(side, true);
+      });
+      list.appendChild(up);
+    }
+    (items.dirs || []).forEach(function(d){
+      var row = document.createElement('div');
+      row.className = 'pane-item dir';
+      row.innerHTML = '<span>▸</span><span>' + esc(d.name) + '</span>';
+      row.addEventListener('click', function(){
+        p.path = d.path; p.sel = ''; loadPane(side, true);
+      });
+      list.appendChild(row);
+    });
+    (items.files || []).forEach(function(f){
+      var row = document.createElement('div');
+      row.className = 'pane-item' + (p.sel === f.path ? ' sel' : '');
+      row.innerHTML = '<span>·</span><span>' + esc(f.name) + '</span><span class="sz">' + fmt(f.size || 0) + '</span>';
+      row.addEventListener('click', function(){
+        p.sel = f.path; renderPane(side); updateDualStatus();
+      });
+      list.appendChild(row);
+    });
+    if (!(items.dirs || []).length && !(items.files || []).length) {
+      list.innerHTML = '<div class="pane-empty">空目录</div>';
+    }
+    updateDualStatus();
+  }
+
+  function updateDualStatus(){
+    var st = $('dualStatus'); if (!st || !state.pane) return;
+    var l = state.pane.left, r = state.pane.right;
+    var lt = l ? (l.sel || l.path || '未选') : '未选';
+    var rt = r ? (r.sel || r.path || '未选') : '未选';
+    if (lt.length > 34) lt = '…' + lt.slice(-33);
+    if (rt.length > 34) rt = '…' + rt.slice(-33);
+    st.textContent = '左：' + lt + ' ｜ 右：' + rt;
+  }
+
+  async function loadPane(side, force){
+    var p = state.pane[side];
+    if (!p || !p.apk) { renderPane(side); return; }
+    var key = p.apk + '|' + p.path;
+    if (!force && p.loaded === key && p.items) { renderPane(side); return; }
+    p.error = '';
+    p.items = null;
+    renderPane(side);
+    try{
+      var j = await apiAction({ id:p.apk, action:'browse', sub:p.path || '' });
+      p.items = j;
+      p.loaded = key;
+      p.error = '';
+      renderPane(side);
+    }catch(e){
+      p.items = null; p.loaded = '';
+      p.error = e.message || '目录读取失败';
+      renderPane(side);
+    }
+  }
+
+  async function decodePane(side){
+    var p = state.pane[side];
+    if (!p || !p.apk) { toast('先选择这一栏的 APK'); return; }
+    try{
+      var st = await apiAction({ id:p.apk, action:'status' });
+      if (!(st.dirs && st.dirs.decoded)) {
+        $('dualStatus').textContent = '正在解包 ' + side + ' 栏 APK…';
+        var j = await apiAction({ id:p.apk, action:'decode' });
+        if (j.job) await waitJobSimple(j.job, '解包');
+      }
+      p.path = 'decoded'; p.sel = ''; p.items = null; p.loaded = '';
+      await loadPane(side, true);
+      toast('已解包，当前进入 decoded/');
+    }catch(e){
+      $('dualStatus').textContent = '解包失败：' + e.message;
+      toast(e.message);
+    }
+  }
+
+  async function ensurePaneDecoded(id, label){
+    var st = await apiAction({ id, action:'status' });
+    if (st.dirs && st.dirs.decoded) return;
+    $('dualStatus').textContent = '正在解包' + (label || '') + '…';
+    var j = await apiAction({ id, action:'decode' });
+    if (j.job) await waitJobSimple(j.job, '解包 ' + (label || ''));
+  }
+
+  async function copyPane(from, to, withSign){
+    if (!state.pane) return;
+    var f = state.pane[from], t = state.pane[to];
+    if (!f || !t || !f.apk || !t.apk) { toast('左右两栏都要选择 APK'); return; }
+    if (f.apk === t.apk) { toast('左右两栏不能是同一个 APK'); return; }
+    var chosen = f.sel || f.path;
+    if (!chosen || chosen === 'decoded' || !chosen.startsWith('decoded/')) {
+      toast('请在左/右栏进入 decoded/ 下选中文件或目录'); return;
+    }
+    var rel = chosen.slice('decoded/'.length);
+    var fromMeta = paneMeta(f.apk), toMeta = paneMeta(t.apk);
+    $('dualStatus').textContent = '准备复制：' + chosen + ' → ' + (toMeta ? toMeta.name : t.apk);
+    try{
+      await ensurePaneDecoded(f.apk, fromMeta ? fromMeta.name : '源 APK');
+      await ensurePaneDecoded(t.apk, toMeta ? toMeta.name : '目标 APK');
+      var j = await apiAction({
+        id:t.apk, action: withSign ? 'migrate-sign' : 'migrate',
+        source_id:f.apk, paths:[rel], dest:'', overwrite:true,
+      });
+      var done = j;
+      if (j.job) done = await waitJobSimple(j.job, withSign ? '复制 + 重建签名' : '复制文件');
+      var r = (done.result && (done.result.migrate || done.result)) || done.migrate || {};
+      var copied = r.copied != null ? r.copied : '';
+      $('dualStatus').textContent = '已复制' + (copied !== '' ? ' ' + copied + ' 个文件' : '') + (withSign ? '，并重建签名' : '') + '：' + rel;
+      toast(withSign ? '复制完成并重建签名' : '复制完成');
+      loadPane(to, true);
+    }catch(e){
+      $('dualStatus').textContent = '复制失败：' + e.message;
+      toast(e.message);
+    }
+  }
+
+  function renderPanes(){
+    var leftSel = $('paneLeftApk'), rightSel = $('paneRightApk');
+    if (!leftSel || !rightSel) return;
+    ensurePanes();
+    if (!state.apk || state.apk.kind === 'archive') {
+      leftSel.innerHTML = '<option value="">打开 APK 后可用</option>';
+      rightSel.innerHTML = '<option value="">打开 APK 后可用</option>';
+      $('paneLeftList').innerHTML = '<div class="pane-empty">先打开一个 APK 目标。</div>';
+      $('paneRightList').innerHTML = '<div class="pane-empty">先打开一个 APK 目标。</div>';
+      return;
+    }
+    paneSelect('left', leftSel, state.pane.left.apk, state.sources.length ? '选择左栏 APK' : '先追加源 APK');
+    paneSelect('right', rightSel, state.pane.right.apk, '选择右栏 APK');
+    loadPane('left');
+    loadPane('right');
+  }
+
+  async function migrateSelected(withSign){
+    if (!state.apk) { blockedAction('先上传目标 APK'); return; }
+    if (state.studio.job) { toast('已有任务在运行'); return; }
+    var sourceId = $('migSource').value;
+    var paths = ($('migPaths').value || '').trim();
+    if (!sourceId) { toast('先在项目里追加一个源 APK'); return; }
+    if (!paths) { toast('填写要迁移的文件或目录路径'); return; }
+    var dest = ($('migDest').value || '').trim();
+    setStudioButtons(true);
+    setJobState('运行中', 'amber');
+    $('studioLog').textContent = '▶ 功能迁移\n';
+    try{
+      await ensureSourceDecoded(sourceId);
+      var j = await apiAction({
+        id:state.apk.id, action: withSign ? 'migrate-sign' : 'migrate',
+        source_id: sourceId, paths: paths, dest: dest, overwrite: true,
+      });
+      if (j.job) {
+        state.studio.job = j.job;
+        pollJob(j.job);
+      } else {
+        setStudioButtons(false);
+        setJobState('完成', 'green');
+        toast('迁移完成');
+      }
+    }catch(e){
+      setStudioButtons(false);
+      setJobState('失败', 'red');
+      $('studioLog').textContent += '✗ ' + e.message + '\n';
+      toast(e.message);
+    }
+  }
+
+  async function upload(file, opts){
+    var attach = Boolean(opts && opts.attach);
+    if (!file) return;
+    if (attach && (!state.apk || state.apk.kind === 'archive')) { toast('先打开一个 APK 目标项目'); return; }
+    if (attach && !/\.apk$/i.test(file.name)) { toast('追加源只接受 .apk'); return; }
+    if (!/\.(apk|zip|xapk|apkm|apks)$/i.test(file.name)) { toast('只接受 .apk / .zip / .xapk / .apkm / .apks'); return; }
+    var uploadStartedAt = Date.now();
+    $('uploadState').classList.remove('hidden');
+    $('uploadText').textContent = (attach ? '追加 APK · ' : '上传中 · ') + fmt(file.size) + '（不设固定上限）';
+    $('upPct').textContent = '0%';
+    $('upBar').style.width = '0%';
+    $('upMeta').textContent = '等待上传…';
+    $('upCancel').disabled = false;
+    $('drop').classList.add('hidden');
+    try{
+      var res = await new Promise(function(resolve, reject){
+        var xhr = new XMLHttpRequest();
+        state.uploadXhr = xhr;
+        var lastLoaded = 0, lastTime = performance.now(), smoothed = 0, uploadedAt = 0;
+        xhr.open('POST', '/api/apk/upload');
+        xhr.setRequestHeader('x-filename', encodeURIComponent(file.name));
+        xhr.responseType = 'text';
+        xhr.upload.onprogress = function(e){
+          if (!e.lengthComputable) {
+            $('uploadText').textContent = '上传中 · ' + fmt(e.loaded);
+            $('upMeta').textContent = '服务器未返回总大小，只能显示已上传字节';
+            return;
+          }
+          var pct = Math.min(100, Math.max(0, e.loaded / e.total * 100));
+          var now = performance.now();
+          var dt = (now - lastTime) / 1000;
+          var inst = dt > 0 ? (e.loaded - lastLoaded) / dt : 0;
+          smoothed = smoothed > 0 ? smoothed * 0.7 + inst * 0.3 : inst;
+          lastLoaded = e.loaded; lastTime = now;
+          var eta = smoothed > 0 ? (e.total - e.loaded) / smoothed : 0;
+          $('upBar').style.width = pct.toFixed(1) + '%';
+          $('upPct').textContent = pct.toFixed(0) + '%';
+          $('uploadText').textContent = (attach ? '追加 APK · ' : '上传中 · ') + fmt(e.loaded) + ' / ' + fmt(e.total);
+          $('upMeta').textContent = '速度 ' + fmtSpeed(smoothed) + ' · 剩余 ' + fmtEta(eta);
+          if (e.loaded >= e.total) {
+            uploadedAt = Date.now();
+            $('uploadText').textContent = '上传完成，服务器解析中…';
+            $('upMeta').textContent = '已上传 ' + fmt(e.total) + ' · 平均速度 ' + fmtSpeed(e.total / Math.max(0.001, (uploadedAt - uploadStartedAt) / 1000));
+          }
+        };
+        xhr.onload = function(){
+          state.uploadXhr = null;
+          var j = {};
+          try { j = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+          resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, j: j });
+        };
+        xhr.onerror = function(){ state.uploadXhr = null; reject(new Error('网络中断，上传失败')); };
+        xhr.ontimeout = function(){ state.uploadXhr = null; reject(new Error('上传超时')); };
+        xhr.onabort = function(){ state.uploadXhr = null; reject(new Error('已取消上传')); };
+        xhr.send(file);
+      });
+      var r = res;
+      var j = res.j;
+      if (res.status === 401) { location.href = './'; return; }
+      if (!r.ok || !j.ok) throw new Error((j && (j.detail || j.error)) || ('HTTP ' + r.status));
+      var meta = j.meta || {};
+      if (attach) {
+        if (meta.kind !== 'apk') throw new Error('追加源必须是 APK');
+        var src = {
+          id: meta.id,
+          name: meta.name || file.name,
+          package: (meta.summary && meta.summary.package) || '',
+          size: file.size,
+          sha256: meta.sha256 || '',
+        };
+        state.sources = state.sources.filter(function(x){ return x.id !== src.id; });
+        state.sources.push(src);
+        saveSources();
+        renderSources();
+        $('upBar').style.width = '100%';
+        $('upPct').textContent = '100%';
+        $('uploadText').textContent = '追加完成';
+        $('upMeta').textContent = '源 APK 已加入项目 · ' + fmt(file.size);
+        $('upCancel').disabled = true;
+        setTimeout(function(){ $('uploadState').classList.add('hidden'); }, 650);
+        $('drop').classList.remove('hidden');
+        toast('已追加到项目：' + src.name);
+        return;
+      }
+      state.apk = meta;
+      $('upBar').style.width = '100%';
+      $('upPct').textContent = '100%';
+      $('uploadText').textContent = '上传完成，解析完成';
+      $('upMeta').textContent = '服务器已解析 · ' + fmt(file.size) + ' · 总耗时 ' + fmtEta((Date.now() - uploadStartedAt) / 1000);
+      $('upCancel').disabled = true;
+      setTimeout(function(){ $('uploadState').classList.add('hidden'); }, 650);
+      $('drop').classList.remove('hidden');
+      $('reportBtn').disabled = false;
+      $('downloadBtn').disabled = false;
+      if (meta.kind === 'archive') {
+        renderArchive(meta, j.summary || {});
+        clearChat();
+        $('chatSub').textContent = meta.name + ' · 压缩包，用工作台解压/合并';
+      } else {
+        renderSummary(j.summary || {}, j.security || {}, meta.name);
+        showStudio(true);
+        loadSources();
+        restoreHistory();
+        refreshStudio();
+        $('chatSub').textContent = meta.name + ' · ' + (j.summary && j.summary.package ? j.summary.package : '已解析');
+      }
+      localStorage.setItem('ds-apk-last', meta.id);
+      toast(meta.kind === 'archive' ? '已上传压缩包：' + meta.name : '解析完成：' + (j.summary && j.summary.label ? j.summary.label : meta.name));
+      loadRecent();
+    }catch(e){
+      state.uploadXhr = null;
+      $('uploadState').classList.add('hidden');
+      $('drop').classList.remove('hidden');
+      toast(e.message === '已取消上传' ? '已取消上传' : '上传失败：' + e.message);
+    }
+  }
+
+  function addUser(text){
+    var div = document.createElement('div'); div.className = 'msg user';
+    div.innerHTML = '<div class="avatar">你</div><div class="bubble">' + esc(text).replace(/\n/g,'<br>') + '</div>';
+    $('msgs').appendChild(div); scrollBottom();
+  }
+  function addAssistant(){
+    var div = document.createElement('div'); div.className = 'msg';
+    div.innerHTML = '<div class="avatar">✦</div><div class="bubble" style="min-width:120px"><div class="think hidden"><details><summary>思考过程</summary><div class="thinkbody"></div></details></div><div class="tools"></div><div class="answer"><span class="ai-loading">正在分析…</span></div></div>';
+    $('msgs').appendChild(div); scrollBottom();
+    return div.querySelector('.bubble');
+  }
+  // 用户上翻读历史时不再被流式输出拽回底部：只有本就贴近底部才自动滚（Streamlit/Gradio 惯例）
+  function scrollBottom(){
+    var m = $('msgs');
+    var nearBottom = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
+    if (nearBottom) m.scrollTop = m.scrollHeight;
+  }
+
+  /** 停止生成：中止本页 fetch，并通知服务端真正停止（服务端不再继续烧 token） */
+  function stopGeneration(){
+    if (!state.busy) return;
+    if (state.controller) { try { state.controller.abort(); } catch (e) {} }
+    var cid = state.convId || '';
+    fetch('/api/chat/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cid ? { conversation_id: cid } : {}),
+    }).catch(function(){});
+    state.busy = false;
+    var b = $('send'); if (b) { b.disabled = false; b.textContent = '发送'; }
+  }
+
+  function send(){
+    // 生成中点发送按钮 = 停止生成
+    if (state.busy) { stopGeneration(); return; }
+    if (state.remoteGenerating || !state.apk) {
+      if (!state.apk) toast('先上传 APK');
+      else if (state.remoteGenerating) toast('上一轮还在服务器生成，完成后会自动显示');
+      return;
+    }
+    if (state.apk.kind === 'archive') { toast('压缩包先用工作台解压/合并，或下载 merged.apk 重新上传后再分析'); return; }
+    var text = $('input').value.trim(); if (!text) return;
+    $('input').value = ''; resize();
+    state.busy = true; $('send').disabled = false; $('send').textContent = '停止';
+    state.controller = new AbortController();
+    addUser(text);
+    state.history.push({role:'user', content:text});
+    state.log.push({role:'user', content:text});
+    saveHistory();
+    var bubble = addAssistant();
+    var answer = bubble.querySelector('.answer');
+    var think = bubble.querySelector('.think'), thinkBody = bubble.querySelector('.thinkbody');
+    var tools = bubble.querySelector('.tools');
+    var full = '', reasoning = '', usage = null, toolsLog = [];
+    // 流式渲染节流：每个 chunk 都对全文重渲染在长回答上是 O(n²) 卡顿，
+    // 改成脏标记 + rAF 合帧；流结束/报错时强制补一次，保证尾部内容不丢。
+    var paintQueued = false, paintDirty = false;
+    function paintAnswer(){
+      paintQueued = false;
+      paintDirty = false;
+      answer.innerHTML = md(full);
+      scrollBottom();
+    }
+    function schedulePaint(){
+      paintDirty = true;
+      if (paintQueued) return;
+      paintQueued = true;
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(paintAnswer);
+      else setTimeout(paintAnswer, 16);
+    }
+
+    var payload = {
+      model: $('model').value || 'deepseek-v4-pro',
+      reasoning_effort: 'high',
+      temperature: 1,
+      messages: state.history.slice(-20),
+      conversation_id: state.convId,
+      apk_id: state.apk.id,
+      web_search: false,
+      work_mode: false,
+      unslop: true,
+    };
+
+    fetch('/api/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload),
+      signal: state.controller.signal
+    }).then(async function(res){
+      if (!res.ok){
+        var j = await res.json().catch(function(){ return {}; });
+        throw new Error(j.detail || j.error || ('HTTP ' + res.status));
+      }
+      var reader = res.body.getReader(), dec = new TextDecoder(), buf = '';
+      // 抽成内联函数：正常分帧与收尾冲洗共用同一套解析，中断时残余帧不再被丢弃
+      function handleFrameLines(lines){
+        for (var li=0; li<lines.length; li++){
+          var line = lines[li];
+          if (line.indexOf('data:') !== 0) continue;
+          var raw = line.slice(5).trim(); if (!raw || raw === '[DONE]') continue;
+          var ev; try{ ev = JSON.parse(raw); }catch(e){ continue; }
+          if (ev.type === 'reasoning'){
+            reasoning += ev.text || '';
+            think.classList.remove('hidden');
+            thinkBody.textContent = reasoning.slice(-2000);
+            var det = think.querySelector('details'); if (det) det.open = true;
+          } else if (ev.type === 'content'){
+            full += ev.text || '';
+            schedulePaint();
+          } else if (ev.type === 'tool'){
+            var card = document.createElement('div'); card.className = 'toolcard running';
+            card.innerHTML = '<b>' + esc(ev.name) + '</b> · ' + esc(JSON.stringify(ev.args || {}).slice(0,180)) +
+              '<div class="tp">执行中…</div>';
+            tools.appendChild(card);
+            pendingTools[ev.tool_use_id] = card;
+            toolsLog.push({id:ev.tool_use_id, name:ev.name, args:ev.args || {}, result:''});
+            scrollBottom();
+          } else if (ev.type === 'tool_progress'){
+            var pc = pendingTools[ev.tool_use_id];
+            if (pc){
+              var tpEl = pc.querySelector('.tp');
+              if (tpEl) tpEl.textContent = ev.text || '执行中…';
+              scrollBottom();
+            }
+          } else if (ev.type === 'tool_result'){
+            if (ev.name && (ev.name === 'apk_write_source' || ev.name === 'apk_patch_source' || ev.name === 'apk_patch_lines')) {
+              var ab = document.getElementById('aiEditBadge');
+              if (ab) { ab.textContent = 'AI 已改文件'; ab.style.borderColor = 'rgba(88,210,160,.5)'; ab.style.color = '#8ff0c8'; }
+              refreshStudio().catch(function(){});
+            }
+            if (ev.name === 'apk_build_sign' || ev.name === 'apk_apply_patches' || ev.name === 'apk_merge') refreshStudio().catch(function(){});
+            var c = pendingTools[ev.tool_use_id] || document.createElement('div');
+            c.className = 'toolcard';
+            c.innerHTML = '<b>' + esc(ev.name) + '</b> 结果<pre>' + esc(String(ev.preview || '').slice(0,1500)) + '</pre>';
+            var tl = null;
+            for (var ti = toolsLog.length - 1; ti >= 0; ti--) { if (toolsLog[ti].id === ev.tool_use_id) { tl = toolsLog[ti]; break; } }
+            if (tl) tl.result = String(ev.preview || '');
+            if (!pendingTools[ev.tool_use_id]) tools.appendChild(c);
+            scrollBottom();
+          } else if (ev.type === 'usage'){
+            usage = ev;
+          } else if (ev.type === 'notice'){
+            var n = document.createElement('div'); n.className = 'think'; n.textContent = ev.text || '';
+            bubble.insertBefore(n, answer);
+          } else if (ev.type === 'error'){
+            throw new Error(ev.message || ev.error || '生成失败');
+          } else if (ev.type === 'question'){
+            // APK 页不展示交互卡片；模型会被提示直接继续分析
+          }
+        }
+      }
+      while (true){
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += dec.decode(chunk.value, {stream:true});
+        var frames = buf.split('\n\n'); buf = frames.pop();
+        for (var fi=0; fi<frames.length; fi++){
+          handleFrameLines(frames[fi].split('\n'));
+        }
+      }
+      // 连接中断时最后一帧可能没跟 \n\n，冲洗残余缓冲，最后的 content 不再丢失
+      if (buf.trim()) handleFrameLines(buf.split('\n'));
+      if (paintDirty) paintAnswer();
+      if (!full){
+        answer.innerHTML = '<span style="color:var(--muted)">工具已执行完，但模型没有返回文字结论。可以继续追问，或点停止后重新发送。</span>';
+      }
+      if (usage && usage.output_tokens) {
+        var u = document.createElement('div'); u.className = 'think';
+        u.textContent = '输出 ' + usage.output_tokens + ' tokens · ' + (usage.input_tokens || '?') + ' 输入';
+        bubble.appendChild(u);
+      }
+      state.history.push({role:'assistant', content:full});
+      state.log.push({role:'assistant', content:full, reasoning:reasoning.slice(-2000), tools:toolsLog.slice(-20)});
+      saveHistory();
+    }).catch(function(err){
+      if (paintDirty) paintAnswer();
+      if (!full) answer.innerHTML = '';
+      if (err && err.name === 'AbortError') { answer.innerHTML += '<p style="color:var(--muted)">已停止。</p>'; }
+      else { answer.innerHTML += '<p style="color:var(--red)">' + esc(err.message || err) + '</p>'; }
+    }).finally(function(){
+      if (paintDirty) paintAnswer();
+      state.busy = false; $('send').disabled = false; $('send').textContent = '发送';
+      state.controller = null;
+      scrollBottom();
+    });
+  }
+
+  function restoreHistory(){
+    try{
+      if (!state.apk) return;
+      var raw = localStorage.getItem(histKey());
+      if (!raw) {
+        state.sessions = []; state.activeSession = ''; state.convId = '';
+        state.history = []; state.log = [];
+        renderEmptyChat(); renderSessions(); updateHistBadge();
+        syncCloudSessions();
+        return;
+      }
+      var obj = JSON.parse(raw);
+      var sessions = [];
+      if (obj && Array.isArray(obj.sessions)) {
+        sessions = obj.sessions.map(function(s, i){
+          var log = Array.isArray(s.log) ? s.log : [];
+          var hist = Array.isArray(s.history) ? s.history : log.map(function(m){ return {role:m.role, content:m.content}; });
+          return { id:s.id || newSessionId(), history:hist.slice(-24), log:log.slice(-24), updatedAt:s.updatedAt || (Date.now() - i) };
+        }).filter(function(s){ return s.log.length || s.history.length; });
+      } else if (obj && Array.isArray(obj.history) && obj.history.length) {
+        var log = Array.isArray(obj.log) && obj.log.length ? obj.log : obj.history.map(function(m){ return {role:m.role, content:m.content}; });
+        sessions = [{ id:obj.convId || newSessionId(), history:obj.history.slice(-24), log:log.slice(-24), updatedAt:Date.now() }];
+      }
+      if (!sessions.length) {
+        state.sessions = []; state.activeSession = ''; state.convId = '';
+        state.history = []; state.log = [];
+        renderEmptyChat(); renderSessions(); updateHistBadge();
+        syncCloudSessions();
+        return;
+      }
+      state.sessions = sessions;
+      var active = sessions.filter(function(s){ return s.id === obj.active; })[0];
+      if (!active) active = sessions.slice().sort(function(a,b){ return (b.updatedAt || 0) - (a.updatedAt || 0); })[0];
+      state.activeSession = active.id;
+      state.convId = active.id;
+      state.history = active.history.slice(-24);
+      state.log = active.log.slice(-24);
+      renderLog();
+      renderSessions();
+      updateHistBadge();
+      syncCloudSessions();
+    }catch(e){ clearChat(); }
+  }
+
+  async function report(){
+    if (!state.apk) return;
+    $('modal').classList.add('open'); $('modalTitle').textContent = '生成报告中…'; $('modalBody').textContent = '';
+    try{
+      var r = await fetch('/api/apk/report?id=' + encodeURIComponent(state.apk.id));
+      var j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.detail || j.error || '生成失败');
+      $('modalTitle').textContent = (state.apk.name || 'APK') + ' · 逆向报告';
+      $('modalBody').textContent = j.markdown || '';
+    }catch(e){ $('modalBody').textContent = '报告生成失败：' + e.message; }
+  }
+  function closeModal(){ $('modal').classList.remove('open'); }
+
+  async function loadRecent(){
+    try{
+      var r = await fetch('/api/apk/list', {cache:'no-store'});
+      if (!r.ok) return;
+      var j = await r.json(); var items = (j.items || []).slice(0,6);
+      if (!items.length) return;
+      var box = $('recent'); box.innerHTML = '';
+      items.forEach(function(it){ box.appendChild(renderRecentItem(it)); });
+    }catch(e){}
+  }
+
+  async function openApk(it){
+    try{
+      var r = await fetch('/api/apk/info?id=' + encodeURIComponent(it.id), {cache:'no-store'});
+      var j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.detail || j.error || '读取失败');
+      state.apk = j.meta;
+      $('reportBtn').disabled = j.meta.kind === 'archive';
+      $('downloadBtn').disabled = j.meta.kind === 'archive';
+      if (j.meta.kind === 'archive') {
+        renderArchive(j.meta, j.meta.summary || {});
+        clearChat();
+        $('chatSub').textContent = j.meta.name + ' · 压缩包，用工作台解压/合并';
+      } else {
+        renderSummary(j.meta.summary || {}, (j.meta.summary && j.meta.summary.security) || null, j.meta.name);
+        showStudio(true);
+        loadSources();
+        restoreHistory();
+        $('chatSub').textContent = j.meta.name + ' · ' + ((j.meta.summary && j.meta.summary.package) || '已解析');
+        refreshStudio();
+      }
+      localStorage.setItem('ds-apk-last', j.meta.id);
+      toast('已打开 ' + j.meta.name);
+    }catch(e){ toast(e.message); }
+  }
+
+  function resize(){ var t=$('input'); t.style.height='auto'; t.style.height=Math.min(150, Math.max(46, t.scrollHeight)) + 'px'; }
+
+  $('drop').addEventListener('click', function(){ $('file').click(); });
+  $('file').addEventListener('change', function(e){ var f=e.target.files && e.target.files[0]; if(f) upload(f); e.target.value=''; });
+  ['dragenter','dragover'].forEach(function(ev){ $('drop').addEventListener(ev, function(e){ e.preventDefault(); $('drop').classList.add('over'); }); });
+  ['dragleave','drop'].forEach(function(ev){ $('drop').addEventListener(ev, function(e){ e.preventDefault(); $('drop').classList.remove('over'); }); });
+  $('drop').addEventListener('drop', function(e){ var f=e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if(f) upload(f); });
+  $('replaceBtn').addEventListener('click', function(){ $('file').click(); });
+  $('attachBtn').addEventListener('click', function(){
+    if (!state.apk || state.apk.kind === 'archive') { toast('先打开一个 APK 目标项目'); return; }
+    $('attachFile').click();
+  });
+  $('attachFile').addEventListener('change', function(e){
+    var f = e.target.files && e.target.files[0];
+    if (f) upload(f, {attach:true});
+    e.target.value = '';
+  });
+  $('migrateBtn').addEventListener('click', function(){ migrateSelected(false); });
+  $('paneLeftUp').addEventListener('click', function(){
+    if (!state.pane) return;
+    var p = state.pane.left;
+    if (p.items && p.items.parent != null) { p.path = p.items.parent; p.sel = ''; loadPane('left', true); }
+  });
+  $('paneRightUp').addEventListener('click', function(){
+    if (!state.pane) return;
+    var p = state.pane.right;
+    if (p.items && p.items.parent != null) { p.path = p.items.parent; p.sel = ''; loadPane('right', true); }
+  });
+  $('paneLeftReload').addEventListener('click', function(){ loadPane('left', true); });
+  $('paneRightReload').addEventListener('click', function(){ loadPane('right', true); });
+  $('paneLeftDecode').addEventListener('click', function(){ decodePane('left'); });
+  $('paneRightDecode').addEventListener('click', function(){ decodePane('right'); });
+  $('dualCopyLR').addEventListener('click', function(){ copyPane('left', 'right', false); });
+  $('dualCopyRL').addEventListener('click', function(){ copyPane('right', 'left', false); });
+  $('dualCopySign').addEventListener('click', function(){ copyPane('left', 'right', true); });
+  $('migrateSignBtn').addEventListener('click', function(){ migrateSelected(true); });
+  $('reportBtn').addEventListener('click', report);
+  $('downloadBtn').addEventListener('click', function(){ if(state.apk) location.href = '/api/apk/report?id=' + encodeURIComponent(state.apk.id) + '&download=1'; });
+  $('send').addEventListener('click', send);
+  $('clearChatBtn').addEventListener('click', clearLocalHistory);
+  $('idBadge').addEventListener('click', function(){
+    var id = this.getAttribute('data-copy');
+    if (id) copyText(id, '已复制 APK ID');
+  });
+  $('upCancel').addEventListener('click', function(){
+    if (state.uploadXhr) { $('upCancel').disabled = true; $('uploadText').textContent = '正在取消…'; state.uploadXhr.abort(); }
+  });
+  $('input').addEventListener('input', resize);
+  $('input').addEventListener('keydown', function(e){
+    // 中文输入法选词回车（keyCode 229 / isComposing）不能触发发送，否则拼音候选还没上屏就发出去了
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
+  });
+  $('modalCopy').addEventListener('click', function(){
+    var t = $('modalBody').textContent || '';
+    navigator.clipboard && navigator.clipboard.writeText(t).then(function(){ toast('已复制报告'); }).catch(function(){ toast('复制失败'); });
+  });
+  $('modal').addEventListener('click', function(e){ if(e.target === $('modal')) closeModal(); });
+  // Esc 关弹窗：监听器只挂一个（常驻），按当前打开的弹窗决定关哪个
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if ($('fileModal').classList.contains('open')) { $('fileModal').classList.remove('open'); return; }
+    if ($('modal').classList.contains('open')) closeModal();
+  });
+
+  $('studioRefresh').addEventListener('click', function(){ refreshStudio(); });
+  $('decodeBtn').addEventListener('click', async function(){
+    var force = false;
+    if (state.studio.status && state.studio.status.dirs && state.studio.status.dirs.decoded) {
+      force = await dsConfirm('decoded/ 已存在，重新解包会覆盖它。继续？', '重新解包');
+      if (!force) return;
+    }
+    startJob('decode', {force:force}, '解包');
+  });
+  $('browseBtn').addEventListener('click', openBrowser);
+  $('buildSignBtn').addEventListener('click', function(){ startJob('build-sign', {}, '重建 + 签名'); });
+  $('verifyBtn').addEventListener('click', function(){ startJob('verify', {}, '验签'); });
+  $('mergeBtn').addEventListener('click', function(){ startJob('merge-sign', {}, '合并分卷 + 签名'); });
+  $('zipExtractBtn').addEventListener('click', async function(){
+    var force = false;
+    if (state.studio.status && state.studio.status.dirs && state.studio.status.dirs.extracted) {
+      force = await dsConfirm('extracted/ 已存在，重新解压会覆盖它。继续？', '重新解压');
+      if (!force) return;
+    }
+    startJob('zip-extract', {force:force}, '解压 ZIP');
+  });
+  $('zipPackBtn').addEventListener('click', function(){ startJob('zip-pack', {source:'extracted', name:'repacked.zip'}, '重新打包 ZIP'); });
+  $('patchPick').addEventListener('click', patchPick);
+  $('patchFile').addEventListener('change', function(e){
+    var f = e.target.files && e.target.files[0];
+    if (f) storePatch(f);
+    e.target.value = '';
+  });
+  $('patchApply').addEventListener('click', function(){
+    startJob('apply-patches-sign', {}, '应用 patches/ + 签名');
+  });
+  $('aiEditJump').addEventListener('click', focusAiEdit);
+  $('aiEditBtn').addEventListener('click', focusAiEdit);
+  $('sourceJump').addEventListener('click', openBrowser);
+  $('buildJump').addEventListener('click', function(){ startJob('build-sign', {}, '重建 + 签名'); });
+  $('fmSave').addEventListener('click', function(){ saveFile(); });
+  $('fmSaveRebuild').addEventListener('click', saveAndBuild);
+  $('fmNew').addEventListener('click', newFile);
+  $('fmDelete').addEventListener('click', deleteFile);
+  $('fmSearch').addEventListener('input', function(){ if (state.studio.searching) return; renderBrowse(); });
+  $('fmGrepBtn').addEventListener('click', searchWorkspace);
+  $('fmGrep').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); searchWorkspace(); } });
+  $('fmGrep').addEventListener('input', function(){ if (state.studio.searching && !($('fmGrep').value || '').trim()) loadDir(state.studio.sub).catch(function(){}); });
+  $('fmOpenBtn').addEventListener('click', openPath);
+  $('fmOpenPath').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); openPath(); } });
+  $('fmClearSearch').addEventListener('click', function(){ loadDir(state.studio.sub).catch(function(e){ toast(e.message); }); });
+  $('fmReplaceOne').addEventListener('click', function(){ replaceInEditor(false); });
+  $('fmReplaceAll').addEventListener('click', function(){ replaceInEditor(true); });
+  $('fmFind').addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); var ed = $('fmEditor'); var find = $('fmFind').value; if (!find) return; var idx = ed.value.indexOf(find, ed.selectionStart + 1); if (idx >= 0) { ed.focus(); ed.setSelectionRange(idx, idx + find.length); } }
+  });
+  $('fmEditor').addEventListener('input', function(){ scheduleSyncLines(); markDirty(); });
+  $('fmEditor').addEventListener('scroll', function(){ $('fmLines').scrollTop = $('fmEditor').scrollTop; });
+  $('fmEditor').addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveFile(); return; }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      var ed = e.target, start = ed.selectionStart, end = ed.selectionEnd;
+      ed.value = ed.value.slice(0, start) + '    ' + ed.value.slice(end);
+      ed.selectionStart = ed.selectionEnd = start + 4;
+      syncLinesNow();
+      markDirty();
+    }
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.fm-quick [data-open]'), function(b){
+    b.addEventListener('click', function(){ $('fmOpenPath').value = b.getAttribute('data-open'); openPath(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.fm-quick [data-dir]'), function(b){
+    b.addEventListener('click', function(){ $('fmOpenPath').value = b.getAttribute('data-dir') + '/'; openPath(); });
+  });
+  $('fileModal').addEventListener('click', function(e){ if (e.target === $('fileModal')) $('fileModal').classList.remove('open'); });
+
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden && state.apk) syncCloudSessions();
+  });
+
+  // 页面启动：健康检查 + 最近列表 + 恢复上次 APK
+  (async function boot(){
+    // 窄屏默认折叠「包信息/体检/最近分析」：手机用户不用滚过整块信息卡才能摸到输入框
+    if (window.matchMedia && window.matchMedia('(max-width:900px)').matches) {
+      var fold = $('sideFold'); if (fold) fold.open = false;
+    }
+    await health();
+    loadModelsIntoSelect();
+    await loadRecent();
+    var last = localStorage.getItem('ds-apk-last');
+    if (last) {
+      try{
+        var r = await fetch('/api/apk/info?id=' + encodeURIComponent(last), {cache:'no-store'});
+        if (r.ok){ var j = await r.json(); if (j.ok) await openApk(j.meta); }
+      }catch(e){}
+    }
+    renderSessions();
+    updateHistBadge();
+    renderSuggest();
+    resize();
+  })();
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  var btn = document.getElementById('themeBtn');
+  if (!btn) return;
+  var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">' +
+    '<circle cx="12" cy="12" r="4.2"></circle><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2' +
+    'M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"></path></svg>';
+  var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">' +
+    '<path d="M20.5 14.3A8.6 8.6 0 0 1 9.7 3.5a8.9 8.9 0 1 0 10.8 10.8z"></path></svg>';
+
+  function current() {
+    return document.documentElement.getAttribute('data-ds-theme') === 'light' ? 'light' : 'dark';
+  }
+  function paint() {
+    var light = current() === 'light';
+    btn.innerHTML = light ? MOON : SUN;
+    btn.title = light ? '切换到深色' : '切换到浅色';
+    btn.setAttribute('aria-pressed', light ? 'true' : 'false');
+  }
+  function apply(t) {
+    document.documentElement.setAttribute('data-ds-theme', t);
+    try { localStorage.setItem('ds-theme', t); } catch (e) { /* 忽略 */ }
+    paint();
+  }
+  // 不支持 View Transitions 时的兜底：短暂开启全站颜色过渡
+  function fallback(t) {
+    var root = document.documentElement;
+    root.classList.add('ds-theming');
+    apply(t);
+    setTimeout(function () { root.classList.remove('ds-theming'); }, 340);
+  }
+  function toggle() {
+    var next = current() === 'light' ? 'dark' : 'light';
+    if (!document.startViewTransition) { fallback(next); return; }
+    var r = btn.getBoundingClientRect();
+    var x = r.left + r.width / 2;
+    var y = r.top + r.height / 2;
+    var radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    var vt;
+    try { vt = document.startViewTransition(function () { apply(next); }); }
+    catch (e) { fallback(next); return; }
+    vt.ready.then(function () {
+      document.documentElement.animate(
+        { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
+        { duration: 460, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' }
+      );
+    }).catch(function () { /* 动画失败不影响主题 */ });
+  }
+  btn.addEventListener('click', toggle);
+  paint();
+})();
+</script>
+</body>
+</html>

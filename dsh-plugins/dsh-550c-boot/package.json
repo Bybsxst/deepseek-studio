@@ -1,0 +1,149 @@
+{
+  "name": "dsh-550c-boot",
+  "version": "0.5.2",
+  "description": "550C 开机动画 + 登录授权界面：启动时播放 550C 片头，之后可走一段可交互的访问授权（UEG 联合政府 / 550C 控制终端两套主题），点击或 Enter 推进、Esc 跳过；通用设置里可切换或关闭。",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "preview",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "Ziyang Song",
+    "url": "https://github.com/yannicksong0106"
+  },
+  "contributors": [
+    {
+      "name": "Voidpocket",
+      "url": "https://github.com/Voidpocket",
+      "comment": "550C 片头动画与 HTML 源码（assets/550C-source.html）"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yannicksong0106/dsh-550c-boot.git"
+  },
+  "homepage": "https://github.com/yannicksong0106/dsh-550c-boot#readme",
+  "bugs": {
+    "url": "https://github.com/yannicksong0106/dsh-550c-boot/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-550c",
+    "550c",
+    "suite",
+    "boot-animation",
+    "splash",
+    "login-animation",
+    "ueg",
+    "开机动画",
+    "启动动画",
+    "登录动画"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "engines": {
+      "dsh": ">=0.2.0-rc.1"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ],
+      "platform": "web"
+    },
+    "suite": {
+      "id": "dsh-550c",
+      "role": "boot",
+      "title": "550C",
+      "recommends": [
+        "dsh-550c-skin"
+      ],
+      "note": "同一套件的两个插件，可各自独立安装。同时安装时「550C」设置页由本插件提供，皮肤插件只往里加自己的设置行；两者没有任何代码依赖。"
+    }
+  },
+  "dshWorkshop": {
+    "schema": "omdsh-workshop-package/v1",
+    "type": "plugin",
+    "integration": {
+      "protocol": "harness-profile",
+      "artifact": "cordis.patch.yml"
+    },
+    "install": {
+      "mode": "transactional",
+      "adapter": "profile-bundle",
+      "failurePolicy": "generation-rollback",
+      "touchesCurrentBeforeActivation": false
+    },
+    "lifecycle": {
+      "activation": "restart-profile",
+      "dispose": "supported"
+    },
+    "permissions": [
+      "web:index-inject",
+      "dom:overlay",
+      "browser:local-storage",
+      "desktop:titlebar-overlay",
+      "web:http-route",
+      "network:npm-registry"
+    ],
+    "compatibility": {
+      "dshVersions": [
+        "0.2.0-rc.1",
+        "0.2.0-rc.2"
+      ]
+    },
+    "capability": {
+      "id": "boot-splash",
+      "kind": "ui",
+      "invocation": "Boot the profile's Web GUI, then read the first frame from the page: document.querySelector('.dsh550c-host') and its shadowRoot's #boot stage, plus document.documentElement.classList.contains('dsh550c-first') on the way in.",
+      "expected": "The host half's first frame covers the shell while the document is still parsing, so DSH's [data-dsh-boot] card is never visible; the client splash then mounts the ported #boot stage in a shadow root on the same task that retires that cover, and plays to completion."
+    },
+    "evidence": {
+      "install": null,
+      "failureIsolation": null,
+      "hotReload": null,
+      "remove": null
+    }
+  },
+  "scripts": {
+    "extract": "node scripts/extract.mjs",
+    "build": "node scripts/extract.mjs && node scripts/build.mjs",
+    "check": "node --check lib/client.js && node --check lib/index.js",
+    "test": "node scripts/test-host.mjs && node scripts/check-skin-contract.mjs",
+    "test:harness": "node scripts/harness/build.mjs && node scripts/harness/run.mjs",
+    "verify": "npm run build && npm run check && npm test && npm run test:harness",
+    "prepublishOnly": "node scripts/extract.mjs && node scripts/build.mjs && node --check lib/client.js && node --check lib/index.js",
+    "bake:land": "node scripts/bake-land.mjs"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,53 @@
+/**
+ * Agent-role card parsing: the frontmatter grammar and the policy it yields.
+ * Pure text processing shared by the project-role projection and the runtime
+ * delegation router; the executing half stays in runtime.
+ * @module application/agent-roles
+ */
+import { parse as parseYaml } from 'yaml';
+function optionalText(value, key) {
+    if (value === undefined)
+        return undefined;
+    if (typeof value !== 'string' || value.trim() === '')
+        throw new Error(`agent metadata ${key} must be a non-empty string`);
+    return value.trim();
+}
+/** Strict YAML parsing prevents malformed routing metadata from silently inheriting wider privileges. */
+export function parseAgentRole(text) {
+    const match = /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+    if (match === null) {
+        if (/^(?:\uFEFF)?---(?:\r?\n|$)/.test(text))
+            throw new Error('agent frontmatter is not closed');
+        return { content: text, disabled: false };
+    }
+    // A matched block always carries its body; the check keeps the type honest.
+    const frontmatter = match[1];
+    if (frontmatter === undefined)
+        throw new Error('agent frontmatter is not closed');
+    const parsed = parseYaml(frontmatter);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+        throw new Error('agent frontmatter must be a YAML object');
+    const metadata = parsed;
+    if (metadata.disabled !== undefined && typeof metadata.disabled !== 'boolean')
+        throw new Error('agent metadata disabled must be a boolean');
+    const model = optionalText(metadata.model, 'model');
+    const provider = optionalText(metadata.provider, 'provider');
+    const effort = optionalText(metadata.reasoning_effort, 'reasoning_effort');
+    const camelEffort = optionalText(metadata.reasoningEffort, 'reasoningEffort');
+    if (effort !== undefined && camelEffort !== undefined && effort !== camelEffort)
+        throw new Error('agent metadata reasoning_effort and reasoningEffort conflict');
+    const reasoningEffort = effort ?? camelEffort;
+    const title = optionalText(metadata.name, 'name');
+    const description = optionalText(metadata.description, 'description');
+    if (model === 'inherit' && provider !== undefined)
+        throw new Error('agent model inherit cannot specify a provider');
+    return {
+        content: text.slice(match[0].length),
+        disabled: metadata.disabled === true,
+        ...(model === undefined || model === 'inherit' ? {} : { model }),
+        ...(provider === undefined ? {} : { provider }),
+        ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+        ...(title === undefined ? {} : { title }),
+        ...(description === undefined ? {} : { description })
+    };
+}
