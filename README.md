@@ -12,6 +12,15 @@ npm test                  # 运行测试
 
 要求 Node.js ≥ 20。
 
+## 一键部署（Linux + systemd）
+
+```bash
+sudo ./deploy.sh                          # 部署到 /opt/deepseek-studio，端口 3000
+sudo APP_DIR=/srv/ds PORT=3001 ./deploy.sh # 自定义目录与端口
+```
+
+脚本自动完成：同步源码（保留已有 `.env` / `data/`）、从模板生成 `.env`、写入并启动 systemd 单元、健康检查。后端零依赖，无需 `npm install`。部署后按脚本末尾输出的 Nginx 反代示例配置域名即可。
+
 ## 环境变量
 
 见 `.env.example`：`DEEPSEEK_API_KEY`（必填）、`ACCESS_PASSWORD`（访问密码，留空关闭密码门）、`PORT`、`SESSION_SECRET`、`WEBAUTHN_*`、`DEEPSEEK_BASE_URL`、`STORE_DRIVER` / `STORE_DIR` 等。
