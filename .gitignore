@@ -1,5 +1,9 @@
 node_modules/
 .env
-data/
+/data/
 *.log
 .DS_Store
+
+# Python cache
+__pycache__/
+*.pyc
